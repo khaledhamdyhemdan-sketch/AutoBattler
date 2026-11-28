@@ -1677,11 +1677,12 @@ namespace MythicChronicles
                 GUIStyle cardTiny = new GUIStyle(tiny);
                 cardTiny.wordWrap = false; cardTiny.fontSize = 11;
                 cardTiny.clipping = TextClipping.Clip;
-                string cardName = hero.name.Length > 13 ? hero.name.Substring(0, 12) + "." : hero.name;
-                GUI.Label(new Rect(x + 7, y + 162, 136, 22),
-                    cardName + "  " + hero.rarity, cardTiny);
+                // Full hero name, shrunk to fit the plate; rarity moves to the second line.
+                cardTiny.fontSize = Mathf.Clamp(Mathf.FloorToInt(136f / (hero.name.Length * .6f)), 9, 12);
+                GUI.Label(new Rect(x + 7, y + 162, 136, 22), hero.name, cardTiny);
+                cardTiny.fontSize = 11;
                 GUI.Label(new Rect(x + 7, y + 185, 137, 20),
-                    hero.element.ToString() +
+                    hero.rarity + " - " + hero.element.ToString() +
                     (progress.OwnsHero(hero.id) ? " - OWNED" : " - LOCKED"), cardTiny);
                 if (GUI.Button(new Rect(x, y, 150, 212), "", GUIStyle.none))
                 {
