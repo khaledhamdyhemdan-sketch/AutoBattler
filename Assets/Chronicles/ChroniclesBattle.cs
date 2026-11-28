@@ -1130,6 +1130,11 @@ namespace MythicChronicles
             Combatant actor = NextInTurn(out need);
             if (actor == null) return;
             TurnsTaken++;
+            if (TurnsTaken > 1 && (TurnsTaken - 1) % 12 == 0 && bannerT >= 2.2f)
+            {
+                bannerText = "ROUND " + RoundNumber;
+                bannerT = 0f;
+            }
             foreach (Combatant f in units)
                 if (f.Alive) f.gauge += EffectiveSpeed(f) * .1f * need;
             actor.gauge -= MeterFull;
