@@ -2035,9 +2035,9 @@ namespace MythicChronicles
                 {
                     GUI.color = new Color(1f, 1f, 1f, bubA);
                     if (speechBubbleTex != null)
-                        GUI.DrawTexture(new Rect(250f, 128f, 250f, 140f), speechBubbleTex);
+                        GUI.DrawTexture(new Rect(216f, 128f, 250f, 140f), speechBubbleTex);
                     GUI.color = new Color(.1f, .08f, .14f, bubA);
-                    GUI.Label(new Rect(258f, 150f, 234f, 84f), cutInSkill, bubbleStyle);
+                    GUI.Label(new Rect(224f, 150f, 234f, 84f), cutInSkill, bubbleStyle);
                     GUI.color = Color.white;
                 }
             }
