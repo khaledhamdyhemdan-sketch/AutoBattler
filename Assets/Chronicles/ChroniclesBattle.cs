@@ -40,6 +40,7 @@ namespace MythicChronicles
         {
             public string text;
             public Vector3 world;
+            public Vector3 anchor;
             public float remaining;
             public Color color;
             public bool big;
@@ -1287,8 +1288,15 @@ namespace MythicChronicles
         private void Floating(string message, Combatant target, Color color, bool big = false)
         {
             if (popups.Count >= 22) popups.RemoveAt(0);
+            // Stack simultaneous popups on one card so hits never print over each other.
+            int stack = 0;
+            if (PanelLayout)
+                for (int pi = 0; pi < popups.Count; pi++)
+                    if (popups[pi].remaining > .35f &&
+                        (popups[pi].anchor - target.panelAnchor).sqrMagnitude < .0001f) stack++;
             popups.Add(new FloatingText { text = message, color = color, big = big, remaining = .9f,
-                world = PanelLayout ? target.panelAnchor + new Vector3(0f, target.panelCardSize * .1f, -.5f) : target.model.transform.position + Vector3.up * 1.6f });
+                anchor = PanelLayout ? target.panelAnchor : Vector3.zero,
+                world = PanelLayout ? target.panelAnchor + new Vector3(0f, target.panelCardSize * (.1f - .16f * Mathf.Min(stack, 2)), -.5f) : target.model.transform.position + Vector3.up * 1.6f });
         }
 
         // Passive strength scales with rarity: SR is baseline, R weaker,
