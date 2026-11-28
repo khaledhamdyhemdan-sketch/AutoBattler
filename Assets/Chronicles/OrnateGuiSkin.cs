@@ -280,6 +280,11 @@ namespace MythicChronicles
                 Rect rr = new Rect(r.x - r.width * .05f, r.y - r.height * .3f,
                     r.width * 1.1f, r.height * 1.6f);
                 GUI.DrawTexture(rr, ribbon, ScaleMode.StretchToFill, true);
+                if (text != null && text.Length > 0)
+                {
+                    int fit = Mathf.FloorToInt(r.width * .78f / (text.Length * 0.78f));
+                    if (fit < size) size = Mathf.Max(13, fit);
+                }
                 GUIStyle onRibbon = new GUIStyle(TitleStyle(size));
                 onRibbon.normal.textColor = new Color(.16f, .07f, .01f);
                 // Inset the text so the ribbon's end ornaments never clip it.
@@ -311,6 +316,12 @@ namespace MythicChronicles
                 plate.border = new RectOffset(12, 12, 12, 12);
             }
             GUI.Box(r, GUIContent.none, plate);
+            // Shrink long titles so they stay inside the plate ornaments.
+            if (text != null && text.Length > 0)
+            {
+                int fit = Mathf.FloorToInt((r.width - 110f) / (text.Length * 0.78f));
+                if (fit < size) size = Mathf.Max(13, fit);
+            }
             GUIStyle shadow = new GUIStyle(TitleStyle(size));
             shadow.normal.textColor = new Color(0f, 0f, 0f, .9f);
             shadow.wordWrap = true;

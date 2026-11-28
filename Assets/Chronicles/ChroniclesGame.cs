@@ -1708,7 +1708,7 @@ namespace MythicChronicles
             OrnateGuiSkin.Title(new Rect(28, 232, 485, 52),
                 hero.name.ToUpperInvariant(), 27);
             GUI.Label(new Rect(26, 292, 487, 39),
-                hero.rarity + " • " + hero.element + " • " +
+                hero.rarity + " • Lv " + (owned != null ? owned.level : 1) + " • " + hero.element + " • " +
                 hero.origin + " • " + hero.role + " • SPD " + ChroniclesBattle.SpeedOf(hero), subtitle);
 
             // Both static and animated portraits are available for EVERY hero.
