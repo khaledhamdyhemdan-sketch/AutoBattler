@@ -2093,6 +2093,8 @@ namespace MythicChronicles
                 case "Assassin": return "Assn";
                 case "Warrior": return "Warr";
                 case "Controller": return "Ctrl";
+                case "Healer": return "Heal";
+                case "Support": return "Supp";
                 default: return role.Length > 5 ? role.Substring(0, 5) : role;
             }
         }
@@ -2113,7 +2115,7 @@ namespace MythicChronicles
             for (int slot = 0; slot < PlayerProgressService.TeamSize; slot++)
             {
                 float sx = 26f + slot * 81f;
-                Rect slotRect = new Rect(sx, 310f, 76f, 176f);
+                Rect slotRect = new Rect(sx, 282f, 76f, 176f);
                 if (slot < progress.Data.selectedTeam.Count)
                 {
                     string pickedId = progress.Data.selectedTeam[slot];
@@ -2174,7 +2176,7 @@ namespace MythicChronicles
                     Color chipCol = chipBonus == "" ? new Color(.5f, .46f, .6f) : OrnateGuiSkin.GoldBright;
                     Texture2D chipBg = OrnateGuiSkin.Frame("synergy_chip_" + (chipBonus == ""), chipCol,
                         new Color(.07f, .055f, .11f, .95f), 32, 3);
-                    Rect cr = new Rect(chipX, 489f, 118f, 24f);
+                    Rect cr = new Rect(chipX, 461f, 118f, 24f);
                     GUI.DrawTexture(cr, chipBg);
                     chip.normal.textColor = chipCol;
                     GUI.Label(cr, pair.Key.ToString().ToUpperInvariant() + " x" + n +
@@ -2184,7 +2186,7 @@ namespace MythicChronicles
                 }
             }
             int rosterRows = Mathf.CeilToInt(progress.Data.heroes.Count / 3f);
-            formationScroll = GUI.BeginScrollView(new Rect(20, 518, 500, 224), formationScroll,
+            formationScroll = GUI.BeginScrollView(new Rect(20, 490, 500, 252), formationScroll,
                 new Rect(0, 0, 473, rosterRows * 178 + 8));
             for (int i = 0; i < progress.Data.heroes.Count; i++)
             {
@@ -2195,7 +2197,7 @@ namespace MythicChronicles
                 int col = i % 3, row = i / 3;
                 float x = 4f + col * 158f, y = 4f + row * 178f;
                 if (y + 174f < formationScroll.y - 30f ||
-                    y > formationScroll.y + 280f) continue;
+                    y > formationScroll.y + 310f) continue;
                 OrnateGuiSkin.Panel(new Rect(x, y, 150, 170),
                     "card_" + hero.rarity, RarityFrameColor(hero.rarity),
                     new Color(.08f, .06f, .12f, .94f));
