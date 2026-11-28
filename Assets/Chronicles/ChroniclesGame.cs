@@ -1851,10 +1851,29 @@ namespace MythicChronicles
                 " HP +" + Mathf.RoundToInt(bonus.health) +
                 " DEF +" + Mathf.RoundToInt(bonus.defense) +
                 "\nSET: " + bonus.summary, subtitle);
+            // Six equipment slots as framed boxes, filled in order by what this hero wears.
+            {
+                var worn = new List<GearInstance>();
+                foreach (GearInstance gi in progress.Data.equipment)
+                    if (gi.equippedHeroId == hero.id) worn.Add(gi);
+                GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter,
+                    fontSize = 11, wordWrap = true, clipping = TextClipping.Clip };
+                for (int gs = 0; gs < 6; gs++)
+                {
+                    Rect sr = new Rect(24f + (gs % 3) * 166f, 372f + (gs / 3) * 84f, 158f, 76f);
+                    bool filled = gs < worn.Count;
+                    OrnateGuiSkin.Panel(sr, filled ? "gear_slot_on" : "gear_slot_off",
+                        filled ? OrnateGuiSkin.GoldBright : new Color(.45f, .42f, .55f),
+                        new Color(.06f, .05f, .1f, .92f));
+                    GearTemplate wt = filled ? ChroniclesEquipment.Find(worn[gs].templateId) : null;
+                    GUI.Label(new Rect(sr.x + 6, sr.y + 6, sr.width - 12, sr.height - 12),
+                        wt != null ? wt.name + " +" + worn[gs].level : "SLOT " + (gs + 1) + "\nEMPTY", slotTxt);
+                }
+            }
             if (progress.Data.equipment.Count == 0)
-                GUI.Label(new Rect(36, 390, 465, 110),
+                GUI.Label(new Rect(36, 548, 465, 60),
                     "Win stages to earn equipment, or craft gear from forge materials.", subtitle);
-            gearScroll = GUI.BeginScrollView(new Rect(18, 380, 504, 426), gearScroll,
+            gearScroll = GUI.BeginScrollView(new Rect(18, 546, 504, 260), gearScroll,
                 new Rect(0, 0, 478, Mathf.Max(430, progress.Data.equipment.Count * 111)));
             for (int i = 0; i < progress.Data.equipment.Count; i++)
             {
