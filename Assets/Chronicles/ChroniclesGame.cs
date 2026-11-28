@@ -2086,6 +2086,17 @@ namespace MythicChronicles
                 eventSplashDone = true;
         }
 
+        private static string ShortRole(string role)
+        {
+            switch (role)
+            {
+                case "Assassin": return "Assn";
+                case "Warrior": return "Warr";
+                case "Controller": return "Ctrl";
+                default: return role.Length > 5 ? role.Substring(0, 5) : role;
+            }
+        }
+
         private void Formation()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 182, 480, 54), "TEAM FORMATION", 24);
@@ -2122,7 +2133,7 @@ namespace MythicChronicles
                             "SLOT " + (slot + 1), slotTxt);
                         GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 140, 72, 16),
                             "Lv " + (pickedOwned != null ? pickedOwned.level : 1) +
-                            " " + pickedHero.role, slotTxt);
+                            " " + ShortRole(pickedHero.role.ToString()), slotTxt);
                         if (GUI.Button(slotRect, "", GUIStyle.none))
                         {
                             List<string> temp = new List<string>(progress.Data.selectedTeam);
