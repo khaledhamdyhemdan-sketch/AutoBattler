@@ -1680,10 +1680,10 @@ namespace MythicChronicles
                 // Full hero name, shrunk to fit the plate; rarity moves to the second line.
                 cardTiny.fontSize = Mathf.Clamp(Mathf.FloorToInt(136f / (hero.name.Length * .6f)), 9, 12);
                 GUI.Label(new Rect(x + 7, y + 162, 136, 22), hero.name, cardTiny);
-                cardTiny.fontSize = 11;
+                cardTiny.fontSize = 10;
                 GUI.Label(new Rect(x + 7, y + 185, 137, 20),
-                    hero.rarity + " - " + hero.element.ToString() +
-                    (progress.OwnsHero(hero.id) ? " - OWNED" : " - LOCKED"), cardTiny);
+                    hero.rarity + " " + hero.element.ToString() +
+                    (progress.OwnsHero(hero.id) ? " | OWNED" : " | LOCKED"), cardTiny);
                 if (GUI.Button(new Rect(x, y, 150, 212), "", GUIStyle.none))
                 {
                     selectedHero = hero.id;
