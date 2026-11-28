@@ -3445,7 +3445,7 @@ namespace MythicChronicles
                 starStyle.clipping = TextClipping.Overflow; starStyle.wordWrap = false;
                 for (int si = 0; si < 3; si++)
                 {
-                    Rect sr = new Rect(180 + si * 60, 406, 56, 42);
+                    Rect sr = new Rect(180 + si * 60, 70, 56, 42);
                     starStyle.normal.textColor = si < stars ?
                         new Color(1f, .82f, .25f) : new Color(.55f, .55f, .68f);
                     GUI.Label(new Rect(sr.x + 1, sr.y + 2, sr.width, sr.height), "\u2605",
