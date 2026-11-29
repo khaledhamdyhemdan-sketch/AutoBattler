@@ -1154,8 +1154,8 @@ namespace MythicChronicles
                 "\nMATCH RECORD: " + arena.wins + " W / " + arena.losses + " L" +
                 "\nATTEMPTS LEFT: " + progress.ArenaAttemptsRemaining() +
                 "/" + ChroniclesArenaTraining.DailyAttempts, subtitle);
-            GUI.Box(new Rect(39, 619, 463, 126), "");
-            GUI.Label(new Rect(49, 630, 300, 101),
+            GUI.Box(new Rect(39, 619, 463, 140), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(62, 640, 290, 105),
                 "SEASON REWARD: " +
                 ChroniclesArenaTraining.SeasonRewardLabel(arenaTier) +
                 (string.IsNullOrEmpty(arena.prevSeasonSummary) ? "" :
@@ -1163,7 +1163,7 @@ namespace MythicChronicles
                 "\nWIN: +22 RATING, 260 GOLD, 12 GEMS" +
                 "\nLOSS: -12 RATING, 70 GOLD", tiny);
             GUI.enabled = arena.seasonTierClaimed != arenaTier;
-            if (GUI.Button(new Rect(362, 658, 130, 50),
+            if (GUI.Button(new Rect(360, 670, 124, 50),
                 arena.seasonTierClaimed == arenaTier ? "CLAIMED" : "CLAIM"))
                 notice = progress.ClaimArenaSeasonReward() ?
                     "Season reward claimed: " +
@@ -1193,6 +1193,13 @@ namespace MythicChronicles
                     "Clear Chapter 1 to unlock training.", tiny);
         }
 
+        private void PanelBox(Rect r, string text)
+        {
+            GUI.Box(r, "", OrnateGuiSkin.RowBox());
+            GUIStyle st = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            GUI.Label(new Rect(r.x + 32, r.y + 18, r.width - 64, r.height - 36), text, st);
+        }
+
         private void Labyrinth()
         {
             LabyrinthProgress run = progress.LabyrinthState();
@@ -1200,8 +1207,8 @@ namespace MythicChronicles
             GUI.Label(new Rect(29, 270, 475, 75),
                 "12 CHAMBERS • THREE GUARDIANS • BRANCHING PATHS" +
                 "\nA new layout begins each Monday (UTC). Local PvE only.", pageDesc);
-            GUI.Box(new Rect(30, 358, 478, 125), "");
-            GUI.Label(new Rect(43, 367, 451, 108),
+            GUI.Box(new Rect(30, 358, 478, 135), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(52, 378, 434, 100),
                 "WEEK OF " + run.weekKey +
                 "\nROOM " + Mathf.Min(run.nextRoom, ChroniclesLabyrinth.Rooms) +
                 "/" + ChroniclesLabyrinth.Rooms +
@@ -1210,13 +1217,13 @@ namespace MythicChronicles
                 "  •  SCORE " + run.score, subtitle);
             if (progress.Data.lastClearedStage < 10)
             {
-                GUI.Box(new Rect(40, 515, 461, 199),
+                PanelBox(new Rect(40, 515, 461, 199),
                     "LOCKED\nClear Chapter 1 to enter the Labyrinth.");
                 return;
             }
             if (run.completed || run.lives == 0)
             {
-                GUI.Box(new Rect(40, 515, 460, 200),
+                PanelBox(new Rect(40, 515, 460, 200),
                     run.completed ?
                         "LABYRINTH COMPLETED\nWeekly completion bonus received!" :
                         "YOUR EXPEDITION HAS ENDED\nTry again after the weekly reset.");
@@ -1224,7 +1231,7 @@ namespace MythicChronicles
             }
             if (!string.IsNullOrEmpty(run.pendingBattleToken))
             {
-                GUI.Box(new Rect(42, 526, 459, 171),
+                PanelBox(new Rect(42, 526, 459, 171),
                     "An encounter is already in progress.");
                 return;
             }
@@ -2677,7 +2684,7 @@ namespace MythicChronicles
         private void Idle()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 275, 480, 54), "AFK TREASURY", 24);
-            GUI.Box(new Rect(41, 388, 459, 177), "Your adventurers gather resources while you are away.");
+            PanelBox(new Rect(41, 388, 459, 177), "Your adventurers gather resources while you are away.");
             GUI.Label(new Rect(26, 582, 492, 98),
                 "Elapsed: " + progress.IdleAvailableMinutes() + " / 720 minutes\n" +
                 "Gold waiting: " + progress.IdleProjectedGold(), subtitle);
