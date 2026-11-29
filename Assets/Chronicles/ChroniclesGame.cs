@@ -2618,16 +2618,16 @@ namespace MythicChronicles
                     : progress.Data.claimedDailyQuests.Contains(quest.id);
                 float y = 361 + i * 99;
                 GUI.Box(new Rect(21, y, 500, 87), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(37, y + 8, 276, 67),
+                GUI.Label(new Rect(55, y + 12, 262, 66),
                     quest.title + "\n" + Math.Min(quest.target, amount) + "/" + quest.target +
                     "  •  " + quest.goldReward + " gold / " + quest.gemReward + " gems", tiny);
                 {
                     float qf = quest.target > 0 ? Mathf.Clamp01(amount / (float)quest.target) : 1f;
                     Color qOld = GUI.color;
                     GUI.color = new Color(.05f, .04f, .08f, .85f);
-                    GUI.DrawTexture(new Rect(37, y + 72, 290, 8), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(55, y + 74, 262, 8), Texture2D.whiteTexture);
                     GUI.color = qf >= 1f ? new Color(.95f, .78f, .3f, 1f) : new Color(.45f, .75f, .4f, 1f);
-                    GUI.DrawTexture(new Rect(38, y + 73, 288f * qf, 6), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(56, y + 75, 260f * qf, 6), Texture2D.whiteTexture);
                     GUI.color = qOld;
                 }
                 GUI.enabled = !claimed && amount >= quest.target;
@@ -2656,7 +2656,7 @@ namespace MythicChronicles
                 bool available = progress.CanClaimAchievement(entry.id);
                 float y = i * 101f;
                 GUI.Box(new Rect(5, y, 461, 94), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(14, y + 8, 288, 77),
+                GUI.Label(new Rect(32, y + 12, 270, 76),
                     entry.title + "\n" + Math.Min(entry.target, completed) + "/" +
                     entry.target + "  •  " + entry.gems + " Gems" +
                     (entry.astralSeals > 0 ? "\n+" + entry.astralSeals + " Astral Seals" : ""),
