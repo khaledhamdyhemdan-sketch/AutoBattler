@@ -1565,7 +1565,7 @@ namespace MythicChronicles
 
         private void Heroes()
         {
-            OrnateGuiSkin.Title(new Rect(110, 179, 320, 44),
+            OrnateGuiSkin.TitlePlate(new Rect(60, 174, 420, 48),
                 "HERO COLLECTION", 22);
             GUI.Label(new Rect(30, 226, 480, 36),
                 progress.Data.heroes.Count + " / " + WorldsCatalog.Heroes.Length +
