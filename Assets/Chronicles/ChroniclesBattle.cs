@@ -1842,7 +1842,7 @@ namespace MythicChronicles
                 if (PanelLayout)
                 {
                     // Keep long skill names inside the card walls (left of the rail).
-                    float halfText = Mathf.Min(220f, popup.text.Length * (popup.big ? 28f : 24f) * .30f + 8f);
+                    float halfText = Mathf.Min(220f, st.CalcSize(new GUIContent(popup.text)).x * .5f * pop + 6f);
                     cx = Mathf.Clamp(cx, halfText + 4f, (540f - RailPx) - halfText - 4f);
                 }
                 Matrix4x4 oldM = GUI.matrix;
