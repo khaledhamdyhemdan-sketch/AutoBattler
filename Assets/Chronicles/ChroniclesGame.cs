@@ -1857,7 +1857,8 @@ namespace MythicChronicles
                 foreach (GearInstance gi in progress.Data.equipment)
                     if (gi.equippedHeroId == hero.id) worn.Add(gi);
                 GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter,
-                    fontSize = 11, wordWrap = true, clipping = TextClipping.Clip };
+                    fontSize = 15, fontStyle = FontStyle.Bold, wordWrap = true,
+                    clipping = TextClipping.Clip };
                 for (int gs = 0; gs < 6; gs++)
                 {
                     Rect sr = new Rect(24f + (gs % 3) * 166f, 372f + (gs / 3) * 84f, 158f, 76f);
@@ -1866,6 +1867,7 @@ namespace MythicChronicles
                         filled ? OrnateGuiSkin.GoldBright : new Color(.45f, .42f, .55f),
                         new Color(.06f, .05f, .1f, .92f));
                     GearTemplate wt = filled ? ChroniclesEquipment.Find(worn[gs].templateId) : null;
+                    slotTxt.normal.textColor = filled ? OrnateGuiSkin.GoldBright : new Color(.72f, .68f, .82f);
                     GUI.Label(new Rect(sr.x + 6, sr.y + 6, sr.width - 12, sr.height - 12),
                         wt != null ? wt.name + " +" + worn[gs].level : "SLOT " + (gs + 1) + "\nEMPTY", slotTxt);
                 }
