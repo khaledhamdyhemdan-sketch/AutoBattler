@@ -2842,6 +2842,10 @@ namespace MythicChronicles
             GUI.Label(chip, active ? "ACTIVE" : upcoming ? "SOON" : "ENDED", status);
             GUIStyle desc = new GUIStyle(tiny);
             desc.normal.textColor = new Color(1f, .96f, .88f);
+            GUI.color = new Color(0f, 0f, 0f, .5f);
+            GUI.DrawTexture(new Rect(r.x + 12, r.y + 46, r.width - 178, 42),
+                Texture2D.whiteTexture);
+            GUI.color = Color.white;
             GUI.Label(new Rect(r.x + 20, r.y + 44, r.width - 190, 44),
                 description, desc);
             if (!string.IsNullOrEmpty(countdown))
