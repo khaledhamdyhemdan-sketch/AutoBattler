@@ -2052,6 +2052,20 @@ namespace MythicChronicles
             OrnateGuiSkin.TitlePlate(new Rect(30, 244, 480, 54), hero.name.ToUpperInvariant() + " RUNES", 24);
             GUI.Label(new Rect(35, 304, 465, 66),
                 "One rune of each type per hero. Earn one every five first-clear stages.", pageDesc);
+            if (progress.Data.runes.Count == 0)
+            {
+                GUI.Box(new Rect(40, 400, 460, 150), "", OrnateGuiSkin.RowBox());
+                GUIStyle emptyTitle = new GUIStyle(tiny) { fontSize = 22,
+                    fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
+                    wordWrap = false, clipping = TextClipping.Overflow };
+                emptyTitle.normal.textColor = OrnateGuiSkin.GoldBright;
+                GUI.Label(new Rect(50, 418, 440, 36), "NO RUNES YET", emptyTitle);
+                GUIStyle emptyBody = new GUIStyle(tiny) { fontSize = 16,
+                    alignment = TextAnchor.UpperCenter, wordWrap = true };
+                GUI.Label(new Rect(70, 462, 400, 70),
+                    "Clear new story stages for the first time. Every fifth first clear drops a rune.",
+                    emptyBody);
+            }
             runeScroll = GUI.BeginScrollView(new Rect(18, 376, 504, 442), runeScroll,
                 new Rect(0, 0, 478, Mathf.Max(445, progress.Data.runes.Count * 101)));
             for (int i = 0; i < progress.Data.runes.Count; i++)
