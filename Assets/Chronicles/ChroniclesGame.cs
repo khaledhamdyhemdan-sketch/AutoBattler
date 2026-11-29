@@ -1155,7 +1155,7 @@ namespace MythicChronicles
                 "\nATTEMPTS LEFT: " + progress.ArenaAttemptsRemaining() +
                 "/" + ChroniclesArenaTraining.DailyAttempts, subtitle);
             GUI.Box(new Rect(39, 619, 463, 140), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(84, 644, 270, 100),
+            GUI.Label(new Rect(78, 644, 306, 100),
                 "SEASON REWARD: " +
                 ChroniclesArenaTraining.SeasonRewardLabel(arenaTier) +
                 (string.IsNullOrEmpty(arena.prevSeasonSummary) ? "" :
@@ -1163,7 +1163,7 @@ namespace MythicChronicles
                 "\nWIN: +22 RATING, 260 GOLD, 12 GEMS" +
                 "\nLOSS: -12 RATING, 70 GOLD", tiny);
             GUI.enabled = arena.seasonTierClaimed != arenaTier;
-            if (GUI.Button(new Rect(360, 670, 124, 50),
+            if (GUI.Button(new Rect(392, 670, 100, 50),
                 arena.seasonTierClaimed == arenaTier ? "CLAIMED" : "CLAIM"))
                 notice = progress.ClaimArenaSeasonReward() ?
                     "Season reward claimed: " +
