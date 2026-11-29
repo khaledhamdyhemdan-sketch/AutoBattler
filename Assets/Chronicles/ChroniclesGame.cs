@@ -1088,12 +1088,12 @@ namespace MythicChronicles
                 // Illustrated item icon per offer when the art exists.
                 Texture2D offerIcon = OrnateGuiSkin.Art("icon_" + offer.id);
                 if (offerIcon != null)
-                    GUI.DrawTexture(new Rect(14, y + 17, 66, 66), offerIcon,
+                    GUI.DrawTexture(new Rect(18, y + 17, 66, 66), offerIcon,
                         ScaleMode.ScaleToFit);
-                float textX = offerIcon != null ? 92f : 16f;
+                float textX = offerIcon != null ? 96f : 26f;
                 float textW = 460f - textX - 160f;
-                GUI.Label(new Rect(textX, y + 7, textW, 27), offer.name, rowText);
-                GUI.Label(new Rect(textX, y + 36, textW, 57),
+                GUI.Label(new Rect(textX, y + 15, textW, 27), offer.name, rowText);
+                GUI.Label(new Rect(textX, y + 42, textW, 52),
                     offer.RewardLabel + "\n" + offer.CostLabel +
                     "  •  LEFT " + left + "/" + offer.dailyLimit, tiny);
                 GUI.enabled = left > 0;
@@ -1120,12 +1120,12 @@ namespace MythicChronicles
             {
                 RewardMail mail = progress.Data.mailbox[i];
                 float y = i * 145f;
-                GUI.Box(new Rect(5, y, 463, 137), "");
-                GUI.Label(new Rect(18, y + 8, 435, 32), mail.subject, rowText);
-                GUI.Label(new Rect(17, y + 45, 435, 49),
+                GUI.Box(new Rect(5, y, 463, 137), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(34, y + 16, 410, 32), mail.subject, rowText);
+                GUI.Label(new Rect(34, y + 50, 410, 46),
                     mail.body + "\n" + mail.RewardSummary, tiny);
                 GUI.enabled = !mail.claimed;
-                if (GUI.Button(new Rect(290, y + 97, 166, 32),
+                if (GUI.Button(new Rect(280, y + 98, 166, 32),
                     mail.claimed ? "CLAIMED" : "CLAIM REWARD"))
                     notice = progress.ClaimMailReward(mail.id) ?
                         "Mailbox reward collected." : "Already claimed.";
