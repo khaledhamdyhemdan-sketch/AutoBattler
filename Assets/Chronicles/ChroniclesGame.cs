@@ -3407,11 +3407,16 @@ namespace MythicChronicles
                     Color raysColor = GUI.color;
                     for (int ray = 0; ray < 12; ray++)
                     {
-                        GUIUtility.RotateAroundPivot(ray * 30f + Time.time * 16f,
+                        GUI.matrix = raysKeep;
+                        GUIUtility.RotateAroundPivot(ray * 30f + Time.time * 8f,
                             emblemCenter);
-                        GUI.color = new Color(1f, .82f, .38f, .10f);
-                        GUI.DrawTexture(new Rect(emblemCenter.x - 8f,
-                            emblemCenter.y - 260f, 16f, 260f),
+                        GUI.color = new Color(1f, .82f, .38f, .07f);
+                        GUI.DrawTexture(new Rect(emblemCenter.x - 14f,
+                            emblemCenter.y - 250f, 28f, 250f),
+                            Texture2D.whiteTexture);
+                        GUI.color = new Color(1f, .9f, .55f, .10f);
+                        GUI.DrawTexture(new Rect(emblemCenter.x - 5f,
+                            emblemCenter.y - 250f, 10f, 250f),
                             Texture2D.whiteTexture);
                     }
                     GUI.matrix = raysKeep;
