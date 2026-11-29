@@ -3631,8 +3631,11 @@ namespace MythicChronicles
             GUI.Label(new Rect(area.x + area.width / 2f - 30f, area.y + 68f, 60f, 60f),
                 "VS", vsStyle);
             GUIStyle amtStyle = new GUIStyle(tiny) {
-                alignment = TextAnchor.MiddleRight, fontSize = 11 };
+                alignment = TextAnchor.MiddleRight, fontSize = 13,
+                fontStyle = FontStyle.Bold };
             amtStyle.normal.textColor = new Color(1f, .96f, .88f);
+            GUIStyle amtShadow = new GUIStyle(amtStyle);
+            amtShadow.normal.textColor = new Color(0f, 0f, 0f, .9f);
             var allies = damageMeterScratch.FindAll(e => e.ally);
             var foes = damageMeterScratch.FindAll(e => !e.ally);
             for (int side = 0; side <= 1; side++)
@@ -3662,10 +3665,11 @@ namespace MythicChronicles
                     GUI.DrawTexture(new Rect(x + 34f, y + 7f, 150f * frac, 14f),
                         Texture2D.whiteTexture);
                     GUI.color = Color.white;
-                    GUI.Label(new Rect(x + 34f, y + 6f, 146f, 16f),
-                        entry.amount >= 1000 ?
-                            (entry.amount / 1000).ToString() + "K" :
-                            entry.amount.ToString(), amtStyle);
+                    string amtText = entry.amount >= 1000 ?
+                        (entry.amount / 1000).ToString() + "K" :
+                        entry.amount.ToString();
+                    GUI.Label(new Rect(x + 35f, y + 7f, 146f, 16f), amtText, amtShadow);
+                    GUI.Label(new Rect(x + 34f, y + 6f, 146f, 16f), amtText, amtStyle);
                 }
             }
         }
