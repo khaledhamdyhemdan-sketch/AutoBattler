@@ -1834,6 +1834,16 @@ namespace MythicChronicles
                     popupSmallStyle = new GUIStyle(GUI.skin.label) { fontSize = PanelLayout ? 28 : 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
                 }
                 GUIStyle st = popup.big ? popupBigStyle : popupSmallStyle;
+                if (PanelLayout)
+                {
+                    // Long skill names shrink to one card width so neighbours never touch.
+                    float tw = st.CalcSize(new GUIContent(popup.text)).x;
+                    if (tw > 150f)
+                    {
+                        st = new GUIStyle(st);
+                        st.fontSize = Mathf.Max(14, Mathf.FloorToInt(st.fontSize * 150f / tw));
+                    }
+                }
                 float life = Mathf.Clamp01(popup.remaining / .9f);
                 float alpha = Mathf.Clamp01(life * 3f);
                 float pop = 1f + Mathf.Max(0f, life - .75f) * 2.4f;   // quick pop-in
