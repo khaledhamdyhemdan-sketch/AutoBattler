@@ -1520,9 +1520,31 @@ namespace MythicChronicles
             HeroSkillEffects.Play(actor.hero, false,
                 actor.model.transform, target == null ? null : target.model.transform);
             CastEffect(actor, target, kit.skill, kit.skillPower * actor.skillFactor, false);
-            Floating(kit.skillName, actor, Color.yellow);
+            Floating(kit.skillName, actor, SkillTint(kit.skill));
             if (ChroniclesAudioDirector.Instance != null)
                 ChroniclesAudioDirector.Instance.PlayEffect("skill");
+        }
+
+        // Skill-name popup colour by what the skill does: damage gold, healing green,
+        // shields cyan, control violet, team buffs orange.
+        private static Color SkillTint(AbilityEffect e)
+        {
+            switch (e)
+            {
+                case AbilityEffect.HealLowest: case AbilityEffect.HealTeam:
+                case AbilityEffect.LifeDrain:
+                    return new Color(.5f, 1f, .6f);
+                case AbilityEffect.ShieldSelf: case AbilityEffect.ShieldTeam:
+                case AbilityEffect.TauntGuard:
+                    return new Color(.45f, .95f, 1f);
+                case AbilityEffect.StunStrike: case AbilityEffect.FrostStrike:
+                case AbilityEffect.WeakeningCurse: case AbilityEffect.Eclipse:
+                    return new Color(.8f, .6f, 1f);
+                case AbilityEffect.EnergizeTeam: case AbilityEffect.Rally:
+                    return new Color(1f, .7f, .35f);
+                default:
+                    return Color.yellow;
+            }
         }
 
         private void CastUltimate(Combatant actor, Combatant target)
