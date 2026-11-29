@@ -1378,13 +1378,13 @@ namespace MythicChronicles
                 int next = highest + 1;
                 float y = i * 143f;
                 GUI.Box(new Rect(5, y, 465, 132), "");
-                GUI.Label(new Rect(15, y + 6, 445, 37),
+                GUI.Label(new Rect(15, y + 15, 445, 32),
                     ChroniclesTowers.DisplayName(tower), subtitle);
-                GUI.Label(new Rect(20, y + 46, 440, 34),
+                GUI.Label(new Rect(20, y + 47, 440, 30),
                     "Floor " + highest + "/100 • " + ChroniclesTowers.Rank(highest), tiny);
                 GUI.enabled = progress.Data.lastClearedStage >= 10 &&
                     next <= ChroniclesTowers.MaxFloor;
-                if (GUI.Button(new Rect(28, y + 82, 420, 41),
+                if (GUI.Button(new Rect(34, y + 84, 408, 38),
                     highest >= ChroniclesTowers.MaxFloor ? "TOWER COMPLETED" :
                     progress.Data.lastClearedStage < 10 ? "CLEAR STORY CHAPTER 1 TO UNLOCK" :
                     "CHALLENGE FLOOR " + next))
