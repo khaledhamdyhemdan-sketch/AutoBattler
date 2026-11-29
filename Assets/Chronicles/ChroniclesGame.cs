@@ -2347,6 +2347,13 @@ namespace MythicChronicles
                 }
                 GUI.enabled = true;
             }
+            {
+                Color keepC = GUI.color;
+                GUI.color = new Color(.02f, .015f, .05f, .62f);
+                GUI.DrawTexture(new Rect(40, 662, 460, 26), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(66, 708, 408, 26), Texture2D.whiteTexture);
+                GUI.color = keepC;
+            }
             GUI.Label(new Rect(40, 662, 460, 26),
                 ChroniclesSummonRules.Rates(activeSummonBanner), plainCenter);
             if (astral)
