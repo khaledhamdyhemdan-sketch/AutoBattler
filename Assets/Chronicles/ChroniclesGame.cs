@@ -1955,9 +1955,16 @@ namespace MythicChronicles
             {
                 float y = 367 + i * 89;
                 GUI.Box(new Rect(30, y, 480, 78), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(45, y + 10, 248, 55),
-                    skillTypes[i].ToUpperInvariant() + " Lv." + levels[i] +
-                    "\nNext: " + ChroniclesGrowth.SkillCost(levels[i]) + " Gold", tiny);
+                GUIStyle skNameSt = new GUIStyle(tiny) { fontSize = 18,
+                    fontStyle = FontStyle.Bold, wordWrap = false,
+                    clipping = TextClipping.Overflow };
+                skNameSt.normal.textColor = OrnateGuiSkin.GoldBright;
+                GUIStyle skCostSt = new GUIStyle(tiny) { fontSize = 15,
+                    wordWrap = false, clipping = TextClipping.Overflow };
+                GUI.Label(new Rect(66, y + 12, 230, 26),
+                    skillTypes[i].ToUpperInvariant() + " Lv." + levels[i], skNameSt);
+                GUI.Label(new Rect(66, y + 42, 230, 22),
+                    "Next: " + ChroniclesGrowth.SkillCost(levels[i]) + " Gold", skCostSt);
                 GUI.enabled = levels[i] < ChroniclesGrowth.SkillCap && levels[i] < hero.stars + 4;
                 if (GUI.Button(new Rect(310, y + 15, 179, 48), "LEVEL UP"))
                     notice = progress.UpgradeSkill(hero.id, skillTypes[i]) ? "Skill upgraded." : "Insufficient gold.";
