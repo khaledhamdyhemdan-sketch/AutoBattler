@@ -3583,7 +3583,7 @@ namespace MythicChronicles
                 alignment = TextAnchor.MiddleCenter, fontSize = 34,
                 fontStyle = FontStyle.BoldAndItalic };
             vsStyle.normal.textColor = new Color(1f, .85f, .4f);
-            GUI.Label(new Rect(area.x + area.width / 2f - 30f, area.y + 62f, 60f, 60f),
+            GUI.Label(new Rect(area.x + area.width / 2f - 30f, area.y + 68f, 60f, 60f),
                 "VS", vsStyle);
             GUIStyle amtStyle = new GUIStyle(tiny) {
                 alignment = TextAnchor.MiddleRight, fontSize = 11 };
@@ -3598,26 +3598,26 @@ namespace MythicChronicles
                 for (int i = 0; i < list.Count && i < PlayerProgressService.TeamSize; i++)
                 {
                     var entry = list[i];
-                    float y = area.y + 14f + i * 34f;
+                    float y = area.y + 12f + i * 30f;
                     Texture2D icon = ResultIcon(entry.heroId);
                     if (icon != null)
                     {
                         GUI.color = winnerSide ? Color.white :
                             new Color(.5f, .5f, .55f, 1f);
-                        GUI.DrawTexture(new Rect(x, y, 30f, 30f), icon,
+                        GUI.DrawTexture(new Rect(x, y, 28f, 28f), icon,
                             ScaleMode.ScaleAndCrop);
                         GUI.color = Color.white;
                     }
                     float frac = Mathf.Clamp01((float)entry.amount / maxDmg);
                     GUI.color = new Color(0f, 0f, 0f, .55f);
-                    GUI.DrawTexture(new Rect(x + 36f, y + 9f, 148f, 14f),
+                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 150f, 14f),
                         Texture2D.whiteTexture);
                     GUI.color = winnerSide ? new Color(1f, .75f, .25f) :
                         new Color(.45f, .45f, .5f);
-                    GUI.DrawTexture(new Rect(x + 36f, y + 9f, 148f * frac, 14f),
+                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 150f * frac, 14f),
                         Texture2D.whiteTexture);
                     GUI.color = Color.white;
-                    GUI.Label(new Rect(x + 36f, y + 8f, 144f, 16f),
+                    GUI.Label(new Rect(x + 34f, y + 6f, 146f, 16f),
                         entry.amount >= 1000 ?
                             (entry.amount / 1000).ToString() + "K" :
                             entry.amount.ToString(), amtStyle);
