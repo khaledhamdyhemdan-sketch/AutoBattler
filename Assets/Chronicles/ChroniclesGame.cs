@@ -500,6 +500,14 @@ namespace MythicChronicles
         {
             // Slim dark text backing instead of an ornate frame, so the
             // scene stays clean and the label stays readable.
+            {
+                Color keepBg = GUI.color;
+                GUI.color = new Color(0f, 0f, 0f, .55f);
+                GUI.DrawTexture(new Rect(labelRect.x + 4f, labelRect.y + 2f,
+                    labelRect.width - 8f, labelRect.height - 4f),
+                    Texture2D.whiteTexture);
+                GUI.color = keepBg;
+            }
             GUI.DrawTexture(new Rect(labelRect.x - 8f, labelRect.y - 2f,
                 labelRect.width + 16f, labelRect.height + 4f),
                 OrnateGuiSkin.Glow("door_label_bg",
@@ -512,8 +520,9 @@ namespace MythicChronicles
                 GUI.color = new Color(0f, 0f, 0f, .45f);
                 GUI.DrawTexture(hotspot, Texture2D.whiteTexture);
                 GUI.color = pre;
+                // Keep the lock plate below the currency bar (bottom at ~170).
                 Rect plate = new Rect(hotspot.center.x - 55f,
-                    hotspot.center.y - 22f, 110f, 44f);
+                    Mathf.Max(hotspot.center.y - 22f, 182f), 110f, 44f);
                 GUI.DrawTexture(new Rect(plate.x - 6f, plate.y - 4f,
                     plate.width + 12f, plate.height + 8f),
                     OrnateGuiSkin.Glow("door_lock_bg",
@@ -521,7 +530,7 @@ namespace MythicChronicles
                 OrnateGuiSkin.PulseGlow(plate,
                     new Color(.8f, .8f, .8f, .8f), 2.2f);
                 GUIStyle lockStyle = new GUIStyle(tiny) {
-                    alignment = TextAnchor.MiddleCenter, fontSize = 11 };
+                    alignment = TextAnchor.MiddleCenter, fontSize = 12 };
                 lockStyle.normal.textColor = new Color(.92f, .92f, .95f);
                 GUI.Label(plate, "LOCKED\n" + lockHint, lockStyle);
                 return false;
