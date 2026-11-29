@@ -1155,7 +1155,7 @@ namespace MythicChronicles
                 "\nATTEMPTS LEFT: " + progress.ArenaAttemptsRemaining() +
                 "/" + ChroniclesArenaTraining.DailyAttempts, subtitle);
             GUI.Box(new Rect(39, 619, 463, 140), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(62, 640, 290, 105),
+            GUI.Label(new Rect(84, 644, 270, 100),
                 "SEASON REWARD: " +
                 ChroniclesArenaTraining.SeasonRewardLabel(arenaTier) +
                 (string.IsNullOrEmpty(arena.prevSeasonSummary) ? "" :
@@ -1283,15 +1283,15 @@ namespace MythicChronicles
             GUI.Label(new Rect(28, 280, 480, 83),
                 "90-second solo damage challenge. Boss rotates daily (UTC).",
                 pageDesc);
-            GUI.Box(new Rect(34, 388, 472, 188), "");
-            GUI.Label(new Rect(44, 400, 450, 162),
+            GUI.Box(new Rect(34, 388, 472, 188), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(60, 412, 420, 150),
                 "TODAY'S GUARDIAN\n" + today.name +
                 "\nATTEMPTS: " + attemptsLeft + "/" + ChroniclesRaids.AttemptsPerDay +
                 "\nBEST DAMAGE: " + progress.Data.raidBestDamage +
                 "\nRANK: " + ChroniclesRaids.Rank(progress.Data.raidBestDamage),
                 subtitle);
-            GUI.Box(new Rect(34, 597, 471, 143), "");
-            GUI.Label(new Rect(43, 606, 452, 124),
+            GUI.Box(new Rect(34, 597, 471, 143), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(58, 616, 424, 112),
                 "MILESTONE RANKS\n3000: BOSS HUNTER  •  15000: MASTER\n" +
                 "40000: LEGENDARY  •  80000: WORLD BREAKER\n" +
                 "150000: MYTHIC SLAYER", tinyCenter);
