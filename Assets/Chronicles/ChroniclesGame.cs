@@ -521,8 +521,8 @@ namespace MythicChronicles
                 GUI.DrawTexture(hotspot, Texture2D.whiteTexture);
                 GUI.color = pre;
                 // Keep the lock plate below the currency bar (bottom at ~170).
-                Rect plate = new Rect(hotspot.center.x - 55f,
-                    Mathf.Max(hotspot.center.y - 22f, 182f), 110f, 44f);
+                Rect plate = new Rect(Mathf.Clamp(hotspot.center.x - 70f, 4f, 396f),
+                    Mathf.Max(hotspot.center.y - 22f, 182f), 140f, 44f);
                 GUI.DrawTexture(new Rect(plate.x - 6f, plate.y - 4f,
                     plate.width + 12f, plate.height + 8f),
                     OrnateGuiSkin.Glow("door_lock_bg",
@@ -532,6 +532,10 @@ namespace MythicChronicles
                 GUIStyle lockStyle = new GUIStyle(tiny) {
                     alignment = TextAnchor.MiddleCenter, fontSize = 12 };
                 lockStyle.normal.textColor = new Color(.92f, .92f, .95f);
+                lockStyle.wordWrap = false; lockStyle.clipping = TextClipping.Overflow;
+                GUI.color = new Color(0f, 0f, 0f, .6f);
+                GUI.DrawTexture(plate, Texture2D.whiteTexture);
+                GUI.color = pre;
                 GUI.Label(plate, "LOCKED\n" + lockHint, lockStyle);
                 return false;
             }
