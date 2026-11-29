@@ -2034,23 +2034,23 @@ namespace MythicChronicles
                 "Earn an original artifact by defeating each chapter guardian." +
                 "\nRelic dust: " + progress.Data.relicDust, pageDesc);
             gearScroll = GUI.BeginScrollView(new Rect(18, 376, 502, 448), gearScroll,
-                new Rect(0, 0, 477, ChroniclesRelics.All.Length * 102));
+                new Rect(0, 0, 477, ChroniclesRelics.All.Length * 120));
             for (int i = 0; i < ChroniclesRelics.All.Length; i++)
             {
                 WorldRelic relic = ChroniclesRelics.All[i];
                 RelicRank owned = progress.Data.relics.Find(x => x.id == relic.id);
                 bool equipped = progress.Data.equippedRelicId == relic.id;
-                float y = 102f * i;
-                GUI.Box(new Rect(5, y, 468, 97), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(16, y + 5, 450, 34),
+                float y = 120f * i;
+                GUI.Box(new Rect(5, y, 468, 114), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(26, y + 12, 430, 30),
                     relic.name + "  •  " +
                     (owned == null ? "LOCKED" : "LV " + owned.level), tiny);
-                GUI.Label(new Rect(13, y + 33, 448, 25), relic.description, tiny);
+                GUI.Label(new Rect(26, y + 42, 430, 28), relic.description, tiny);
                 GUI.enabled = owned != null && !equipped;
-                if (GUI.Button(new Rect(19, y + 63, 199, 28), equipped ? "EQUIPPED" : "EQUIP"))
+                if (GUI.Button(new Rect(30, y + 76, 190, 30), equipped ? "EQUIPPED" : "EQUIP"))
                     notice = progress.EquipRelic(relic.id) ? "Relic equipped." : "Equip unavailable.";
                 GUI.enabled = owned != null && owned.level < 5;
-                if (GUI.Button(new Rect(243, y + 63, 218, 28), "UPGRADE"))
+                if (GUI.Button(new Rect(245, y + 76, 200, 30), "UPGRADE"))
                     notice = progress.UpgradeRelic(relic.id) ? "Relic upgraded." :
                         "Need more relic dust or gold.";
                 GUI.enabled = true;
