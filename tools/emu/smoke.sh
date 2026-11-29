@@ -32,7 +32,7 @@ for x in 50 138 314 400; do go $x t_tab_$x; done
 go 138 u_heroes; tapw 143 290; tapw 197 339; shot u_heroes_water; tapw 95 460; sleep 3; shot u_hero_detail; tapw 447 378; shot u_hero_detail2; tapw 147 813; sleep 2; shot u_equipment; tapw 270 892; tapw 95 460; tapw 392 813; sleep 2; shot u_skilltrain; tapw 107 855; sleep 2; shot u_runes; tapw 270 864; sleep 1; tapw 270 892; tapw 95 460; tapw 147 866; sleep 2; shot u_ascend; tapw 270 916
 go 308 u_summon; go 393 u_events
 go 477 f_more
-for it in "146 458 s_daily" "146 539 s_achieve" "146 858 s_shop" "381 858 s_mail" "381 618 s_relic" "146 699 s_towers"; do set -- $it; tapw $1 $2; sleep 2; shot $3; go 477 f_more_back; done
+for it in "146 458 s_daily" "146 539 s_achieve" "146 858 s_shop" "381 858 s_mail" "381 618 s_relic" "146 699 s_towers" "381 539 s_afk" "146 618 s_login" "381 699 s_boss" "146 778 s_laby" "381 778 s_arena"; do set -- $it; tapw $1 $2; sleep 2; shot $3; go 477 f_more_back; done
 tapw 380 380; sleep 3; shot i_formation
 tapw 270 480; sleep 2; shot i2_formation_tap
 go 226 d_story
