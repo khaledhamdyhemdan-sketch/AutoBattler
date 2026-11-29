@@ -2186,7 +2186,7 @@ namespace MythicChronicles
                             new Rect(slotRect.x + 4, slotRect.y + 4, 68, 118), false);
                         OrnateGuiSkin.PulseGlow(slotRect,
                             new Color(1f, .82f, .42f, .18f), 1.6f + slot * .1f);
-                        GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, fontSize = 10, wordWrap = false, clipping = TextClipping.Overflow };
+                        GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
                         GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 124, 72, 16),
                             "SLOT " + (slot + 1), slotTxt);
                         GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 140, 72, 16),
@@ -2302,7 +2302,7 @@ namespace MythicChronicles
             }
             TeamSynergyBonus bonus = TeamSynergy.Calculate(synergyHeroes);
             ElementalTeamBonus elemental = HeroElements.Calculate(synergyHeroes);
-            GUIStyle synText = new GUIStyle(subtitle) { fontSize = 11, wordWrap = true,
+            GUIStyle synText = new GUIStyle(subtitle) { fontSize = 12, wordWrap = true,
                 clipping = TextClipping.Overflow };
             GUI.Label(new Rect(34, 752, 472, 56),
                 "Selected " + progress.Data.selectedTeam.Count + "/6  |  " +
