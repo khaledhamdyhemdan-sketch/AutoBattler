@@ -1243,7 +1243,7 @@ namespace MythicChronicles
             {
                 LabyrinthOption option = options[i];
                 float y = 558 + i * 129;
-                GUI.Box(new Rect(32, y, 478, 114), ", OrnateGuiSkin.RowBox());
+                GUI.Box(new Rect(32, y, 478, 114), "", OrnateGuiSkin.RowBox());
                 GUI.Label(new Rect(43, y + 8, 454, 51), option.title, rowText);
                 GUI.Label(new Rect(44, y + 58, 459, 47),
                     option.description, tiny);
@@ -1384,7 +1384,7 @@ namespace MythicChronicles
                 int highest = ChroniclesTowers.Highest(progress.Data, tower);
                 int next = highest + 1;
                 float y = i * 143f;
-                GUI.Box(new Rect(5, y, 465, 132), ", OrnateGuiSkin.RowBox());
+                GUI.Box(new Rect(5, y, 465, 132), "", OrnateGuiSkin.RowBox());
                 GUI.Label(new Rect(15, y + 15, 445, 32),
                     ChroniclesTowers.DisplayName(tower), subtitle);
                 GUI.Label(new Rect(20, y + 47, 440, 30),
