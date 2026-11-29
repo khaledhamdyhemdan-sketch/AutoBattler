@@ -3632,7 +3632,8 @@ namespace MythicChronicles
                 "VS", vsStyle);
             GUIStyle amtStyle = new GUIStyle(tiny) {
                 alignment = TextAnchor.MiddleRight, fontSize = 13,
-                fontStyle = FontStyle.Bold };
+                fontStyle = FontStyle.Bold, wordWrap = false,
+                clipping = TextClipping.Overflow };
             amtStyle.normal.textColor = new Color(1f, .96f, .88f);
             GUIStyle amtShadow = new GUIStyle(amtStyle);
             amtShadow.normal.textColor = new Color(0f, 0f, 0f, .9f);
@@ -3668,8 +3669,8 @@ namespace MythicChronicles
                     string amtText = entry.amount >= 1000 ?
                         (entry.amount / 1000).ToString() + "K" :
                         entry.amount.ToString();
-                    GUI.Label(new Rect(x + 35f, y + 7f, 146f, 16f), amtText, amtShadow);
-                    GUI.Label(new Rect(x + 34f, y + 6f, 146f, 16f), amtText, amtStyle);
+                    GUI.Label(new Rect(x + 35f, y + 4f, 146f, 20f), amtText, amtShadow);
+                    GUI.Label(new Rect(x + 34f, y + 3f, 146f, 20f), amtText, amtStyle);
                 }
             }
         }
