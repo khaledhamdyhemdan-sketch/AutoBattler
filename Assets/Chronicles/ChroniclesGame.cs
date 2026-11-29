@@ -1377,21 +1377,21 @@ namespace MythicChronicles
                 "A team needs two heroes from the tower's own origin.", subtitle);
             chapterScroll = GUI.BeginScrollView(
                 new Rect(19, 314, 503, 573), chapterScroll,
-                new Rect(0, 0, 474, ChroniclesTowers.TowerOrigins.Length * 143));
+                new Rect(0, 0, 474, ChroniclesTowers.TowerOrigins.Length * 160));
             for (int i = 0; i < ChroniclesTowers.TowerOrigins.Length; i++)
             {
                 Origin tower = ChroniclesTowers.TowerOrigins[i];
                 int highest = ChroniclesTowers.Highest(progress.Data, tower);
                 int next = highest + 1;
-                float y = i * 143f;
-                GUI.Box(new Rect(5, y, 465, 132), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(15, y + 15, 445, 32),
+                float y = i * 160f;
+                GUI.Box(new Rect(5, y, 465, 150), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(15, y + 20, 445, 32),
                     ChroniclesTowers.DisplayName(tower), subtitle);
-                GUI.Label(new Rect(20, y + 47, 440, 30),
+                GUI.Label(new Rect(26, y + 56, 428, 30),
                     "Floor " + highest + "/100 • " + ChroniclesTowers.Rank(highest), tiny);
                 GUI.enabled = progress.Data.lastClearedStage >= 10 &&
                     next <= ChroniclesTowers.MaxFloor;
-                if (GUI.Button(new Rect(34, y + 84, 408, 38),
+                if (GUI.Button(new Rect(44, y + 96, 388, 36),
                     highest >= ChroniclesTowers.MaxFloor ? "TOWER COMPLETED" :
                     progress.Data.lastClearedStage < 10 ? "CLEAR STORY CHAPTER 1 TO UNLOCK" :
                     "CHALLENGE FLOOR " + next))
