@@ -1781,7 +1781,7 @@ namespace MythicChronicles
                 showHeroSkills = true;
             if (showHeroSkills && kit != null)
             {
-                GUI.Label(new Rect(280, 407, 221, 260),
+                GUI.Label(new Rect(290, 410, 203, 256),
                     "SKILL: " + kit.skillName + "\n" +
                     kit.skillDescription + "\n\nULTIMATE: " +
                     kit.ultimateName + "\n" + kit.ultimateDescription +
@@ -1796,7 +1796,7 @@ namespace MythicChronicles
                     "\n\nENTRANCE: " + premium.introCue :
                     hero.story + "\n\nLOOK: " +
                     (illustration == null ? "" : illustration.visualNote);
-                GUI.Label(new Rect(279, 407, 221, 253), text, tiny);
+                GUI.Label(new Rect(290, 410, 203, 250), text, tiny);
             }
 
             if (owned == null)
