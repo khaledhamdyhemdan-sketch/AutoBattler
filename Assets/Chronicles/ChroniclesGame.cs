@@ -3353,8 +3353,14 @@ namespace MythicChronicles
                         GUI.DrawTexture(chipR, Texture2D.whiteTexture);
                         GUI.color = Color.white;
                         HeroDefinition th = WorldsCatalog.FindHero(turnScratch[ti].heroId);
-                        string initials = th != null ? th.name.Substring(0, Mathf.Min(2, th.name.Length)).ToUpperInvariant() : "?";
-                        GUI.Label(chipR, initials, turnLabel);
+                        if (th != null)
+                            ChroniclesHeroPortrait.Draw(th.id,
+                                new Rect(chipR.x + 2, chipR.y + 2,
+                                    chipR.width - 4, chipR.height - 4), false);
+                        else
+                            GUI.Label(chipR, turnScratch[ti].heroId.Length >= 2 ?
+                                turnScratch[ti].heroId.Substring(0, 2).ToUpperInvariant() :
+                                "?", turnLabel);
                     }
                 }
                 if (GUI.Button(new Rect(486, 560, 52, 46),
