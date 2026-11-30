@@ -2405,9 +2405,10 @@ namespace MythicChronicles
             }
             {
                 Color keepC = GUI.color;
-                GUI.color = new Color(.02f, .015f, .05f, .62f);
-                GUI.DrawTexture(new Rect(40, 662, 460, 26), Texture2D.whiteTexture);
-                GUI.DrawTexture(new Rect(66, 708, 408, 26), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(20, 650, 500, 50),
+                    OrnateGuiSkin.Glow("rates_shade", new Color(0f, 0f, 0f, .7f)));
+                GUI.DrawTexture(new Rect(46, 696, 448, 50),
+                    OrnateGuiSkin.Glow("rates_shade", new Color(0f, 0f, 0f, .7f)));
                 GUI.color = keepC;
             }
             GUI.Label(new Rect(40, 662, 460, 26),
