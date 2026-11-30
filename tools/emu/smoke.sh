@@ -33,7 +33,7 @@ go 138 u_heroes; tapw 143 290; tapw 197 339; shot u_heroes_water; tapw 95 460; s
 go 308 u_summon; go 393 u_events
 go 477 f_more
 for it in "146 458 s_daily" "146 539 s_achieve" "146 858 s_shop" "381 858 s_mail" "381 618 s_relic" "146 699 s_towers" "381 539 s_afk" "146 618 s_login" "381 699 s_boss" "146 778 s_laby" "381 778 s_arena"; do set -- $it; tapw $1 $2; sleep 2; shot $3; go 477 f_more_back; done
-SW(){ go 477 f_more_x; adb shell input swipe 516 480 516 900 1200; sleep 2; adb shell input swipe 516 480 516 900 1200; sleep 2; }
+SW(){ go 477 f_more_x; adb shell input swipe 516 400 516 950 2500; sleep 3; adb shell input swipe 516 700 516 950 2000; sleep 3; }
 SW; shot f_more_scrolled
 for it in "146 524 s_bounty" "146 604 s_gates" "146 684 s_season" "146 764 s_guild" "146 844 s_tourn"; do set -- $it; SW; tapw $1 $2; sleep 2; shot $3; done
 go 477 f_more_back2
