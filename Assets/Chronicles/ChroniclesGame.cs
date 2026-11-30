@@ -2002,9 +2002,9 @@ namespace MythicChronicles
                 skNameSt.normal.textColor = OrnateGuiSkin.GoldBright;
                 GUIStyle skCostSt = new GUIStyle(tiny) { fontSize = 15,
                     wordWrap = false, clipping = TextClipping.Overflow };
-                GUI.Label(new Rect(66, y + 12, 230, 26),
+                GUI.Label(new Rect(66, y + 8, 230, 26),
                     skillTypes[i].ToUpperInvariant() + " Lv." + levels[i], skNameSt);
-                GUI.Label(new Rect(66, y + 42, 230, 22),
+                GUI.Label(new Rect(66, y + 35, 230, 22),
                     "Next: " + ChroniclesGrowth.SkillCost(levels[i]) + " Gold", skCostSt);
                 GUI.enabled = levels[i] < ChroniclesGrowth.SkillCap && levels[i] < hero.stars + 4;
                 if (GUI.Button(new Rect(310, y + 15, 179, 48), "LEVEL UP"))
@@ -2103,7 +2103,7 @@ namespace MythicChronicles
                 GUI.Label(new Rect(50, 418, 440, 36), "NO RUNES YET", emptyTitle);
                 GUIStyle emptyBody = new GUIStyle(tiny) { fontSize = 16,
                     alignment = TextAnchor.UpperCenter, wordWrap = true };
-                GUI.Label(new Rect(70, 462, 400, 70),
+                GUI.Label(new Rect(100, 458, 340, 80),
                     "Clear new story stages for the first time. Every fifth first clear drops a rune.",
                     emptyBody);
             }
