@@ -634,10 +634,10 @@ namespace MythicChronicles
             {
                 float y = 336 + i * 120f;
                 GUI.Box(new Rect(26, y, 488, 108), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(44, y + 12, 300, 30),
+                GUI.Label(new Rect(58, y + 16, 290, 30),
                     names[i] + "  LV " + levels[i] + "/" +
                     ChroniclesGrowth.LegacyCap, subtitle);
-                GUI.Label(new Rect(44, y + 44, 300, 54), effects[i], tiny);
+                GUI.Label(new Rect(58, y + 48, 290, 52), effects[i], tiny);
                 GUI.enabled = earned - spent > 0 &&
                     levels[i] < ChroniclesGrowth.LegacyCap;
                 if (GUI.Button(new Rect(360, y + 26, 136, 56), "BLESS +1"))
@@ -645,7 +645,7 @@ namespace MythicChronicles
                         names[i] + " grows stronger." : "No legacy points.";
                 GUI.enabled = true;
             }
-            GUI.Box(new Rect(26, 712, 488, 96),
+            PanelBox(new Rect(26, 712, 488, 96),
                 "Earn a point every 3 story stages and for each achievement " +
                 "claimed. Blessings are permanent and apply to the whole roster.");
         }
@@ -2902,43 +2902,43 @@ namespace MythicChronicles
         private void Settings()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 254, 480, 54), "GAME SETTINGS", 24);
-            GUI.Box(new Rect(35, 350, 470, 428), "");
-            GUI.Label(new Rect(53, 375, 440, 48),
+            GUI.Box(new Rect(30, 326, 480, 500), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(62, 352, 416, 40),
                 "MUSIC: " + Mathf.RoundToInt(draftMusic * 100f) + "%", subtitle);
-            draftMusic = GUI.HorizontalSlider(new Rect(70, 436, 398, 25),
+            draftMusic = GUI.HorizontalSlider(new Rect(76, 400, 388, 25),
                 draftMusic, 0f, 1f);
-            GUI.Label(new Rect(53, 508, 440, 47),
+            GUI.Label(new Rect(62, 440, 416, 40),
                 "SOUND EFFECTS: " + Mathf.RoundToInt(draftEffects * 100f) + "%", subtitle);
-            draftEffects = GUI.HorizontalSlider(new Rect(70, 569, 398, 26),
+            draftEffects = GUI.HorizontalSlider(new Rect(76, 488, 388, 26),
                 draftEffects, 0f, 1f);
             bool oldReduce = progress.Data.reducePortraitMotion;
-            bool newReduce = GUI.Toggle(new Rect(66, 616, 413, 48),
+            bool newReduce = GUI.Toggle(new Rect(70, 530, 400, 40),
                 oldReduce, "REDUCE PORTRAIT MOTION");
             if (newReduce != oldReduce)
                 notice = progress.SetReducedPortraitMotion(newReduce) ?
                     "Motion preference saved." : "Could not save motion preference.";
             bool oldPanel = PanelBattleEnabled;
-            bool newPanel = GUI.Toggle(new Rect(66, 660, 413, 40),
+            bool newPanel = GUI.Toggle(new Rect(70, 574, 400, 40),
                 oldPanel, "COMIC-PANEL BATTLE VIEW (BETA)");
             if (newPanel != oldPanel)
             { PanelBattleEnabled = newPanel; notice = "Battle view preference saved."; }
-            if (GUI.Button(new Rect(58, 706, 425, 64), "SAVE AUDIO SETTINGS", bigButton))
+            if (GUI.Button(new Rect(66, 624, 408, 58), "SAVE AUDIO SETTINGS", bigButton))
             {
                 bool saved = progress.SetAudioLevels(draftMusic, draftEffects);
                 if (audio != null) audio.SetVolumes(draftMusic, draftEffects);
                 notice = saved ? "Audio preferences saved." : "Could not save settings.";
             }
-            if (GUI.Button(new Rect(58, 743, 425, 40), "RESTART FIRST-TIME GUIDE"))
+            if (GUI.Button(new Rect(66, 692, 408, 40), "RESTART FIRST-TIME GUIDE"))
             {
                 notice = progress.RestartTutorial() ?
                     "First-time guide restarted." : "Could not restart guide.";
                 if (progress.Data.tutorialCompleted == false) page = Page.Home;
             }
-            GUI.Label(new Rect(37, 791, 466, 27),
+            GUI.Label(new Rect(66, 742, 408, 27),
                 "SERVER: " + (catalogClient == null ?
                     "OFFLINE MODE" : catalogClient.Status), tiny);
             GUI.enabled = catalogClient != null && !catalogClient.Busy;
-            if (GUI.Button(new Rect(58, 815, 425, 27), "CHECK PUBLIC GAME API"))
+            if (GUI.Button(new Rect(66, 774, 408, 32), "CHECK PUBLIC GAME API"))
                 catalogClient.CheckReadOnlyCatalog(publicCatalogServerUrl);
             GUI.enabled = true;
             if (GUI.Button(new Rect(40, 845, 460, 54), "RETURN HOME", bigButton))
