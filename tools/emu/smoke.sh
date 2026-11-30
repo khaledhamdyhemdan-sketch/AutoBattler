@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Emulator smoke check: install APK, launch, capture screenshots + logcat.
-# run-tag: 46371161122-a
+# run-tag: burst-b
 set -u
 OUT=emu-out; mkdir -p $OUT
 APK=apk/Chronicles_Android.apk
