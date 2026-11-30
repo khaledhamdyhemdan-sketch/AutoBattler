@@ -708,8 +708,8 @@ namespace MythicChronicles
                 "Ends in " + left.Days + "d " + left.Hours + "h  •  Next: " +
                 next.title + "\n" + def.currencyName + ": " + state.currencyEarned,
                 tiny);
-            float contentHeight = ChroniclesEventAdventures.Stages * 62f + 44f +
-                ChroniclesEventAdventures.MilestoneThresholds.Length * 58f;
+            float contentHeight = ChroniclesEventAdventures.Stages * 74f + 44f +
+                ChroniclesEventAdventures.MilestoneThresholds.Length * 68f;
             gearScroll = GUI.BeginScrollView(new Rect(19, 392, 505, 493),
                 gearScroll, new Rect(0, 0, 471, contentHeight));
             float y = 8f;
@@ -717,15 +717,15 @@ namespace MythicChronicles
             {
                 bool cleared = stage <= state.highestCleared;
                 bool playable = progress.CanEnterAdventureStage(def.id, stage);
-                GUI.Box(new Rect(26, y, 488, 56), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(58, y + 6, 236, 24),
+                GUI.Box(new Rect(26, y, 488, 68), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(58, y + 8, 236, 24),
                     "STAGE " + stage + (cleared ? "  •  CLEARED" : ""), subtitle);
-                GUI.Label(new Rect(58, y + 30, 320, 22),
+                GUI.Label(new Rect(58, y + 36, 320, 22),
                     ChroniclesEventAdventures.CurrencyReward(stage, !cleared) + " " +
                     def.currencyName + "  •  " +
                     ChroniclesEventAdventures.GoldReward(stage) + " gold", tiny);
                 GUI.enabled = playable;
-                if (GUI.Button(new Rect(402, y + 8, 96, 40), cleared ? "REPLAY" : "FIGHT"))
+                if (GUI.Button(new Rect(402, y + 14, 96, 40), cleared ? "REPLAY" : "FIGHT"))
                 {
                     inEventAdventure = true;
                     inTower = false; inRaid = false; inLabyrinth = false;
@@ -736,7 +736,7 @@ namespace MythicChronicles
                     BeginBattle();
                 }
                 GUI.enabled = true;
-                y += 62f;
+                y += 74f;
             }
             y += 8f;
             GUI.Label(new Rect(58, y, 400, 30), "MILESTONE REWARDS", subtitle);
@@ -745,19 +745,19 @@ namespace MythicChronicles
             {
                 bool claimed = state.milestonesClaimed.Contains(threshold);
                 bool ready = state.currencyEarned >= threshold && !claimed;
-                GUI.Box(new Rect(26, y, 488, 52), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(58, y + 6, 320, 40),
+                GUI.Box(new Rect(26, y, 488, 62), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(58, y + 10, 320, 40),
                     threshold + " " + def.currencyName + "\n" +
                     ChroniclesEventAdventures.MilestoneRewardLabel(threshold), tiny);
                 GUI.enabled = ready;
-                if (GUI.Button(new Rect(402, y + 8, 96, 36),
+                if (GUI.Button(new Rect(402, y + 12, 96, 36),
                     claimed ? "TAKEN" : "CLAIM"))
                     notice = progress.ClaimAdventureMilestone(threshold) ?
                         "Milestone claimed: " +
                         ChroniclesEventAdventures.MilestoneRewardLabel(threshold) :
                         "Not enough " + def.currencyName + " yet.";
                 GUI.enabled = true;
-                y += 58f;
+                y += 68f;
             }
             GUI.EndScrollView();
         }
@@ -868,7 +868,7 @@ namespace MythicChronicles
                 "  •  " + (ChroniclesGuild.MemberCount) + " MEMBERS" +
                 "\nOffline prototype - live guilds arrive with the server.", pageDesc);
             GUI.Box(new Rect(26, 348, 488, 108), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(60, 358, 290, 80),
+            GUI.Label(new Rect(60, 352, 290, 80),
                 "WEEKLY ACTIVITY: " + weekly +
                 "\nYour contribution today: " + guild.contributionToday + "/" +
                 ChroniclesGuild.DailyContributionCap +

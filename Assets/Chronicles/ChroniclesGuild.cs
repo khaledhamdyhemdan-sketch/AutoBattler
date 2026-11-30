@@ -120,7 +120,7 @@ namespace MythicChronicles
                 case 3: return "GOLDEN CHEST: 500 gems + 3 tickets";
                 case 2: return "SILVER CHEST: 250 gems + 1 ticket";
                 case 1: return "BRONZE CHEST: 100 gems";
-                default: return "No chest - guild needs 1,500 weekly contribution";
+                default: return "No chest - needs 1,500 contribution";
             }
         }
     }
