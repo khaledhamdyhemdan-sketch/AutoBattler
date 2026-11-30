@@ -44,7 +44,7 @@ go 226 d_story
 NODE=$(cat tools/emu/node.txt 2>/dev/null || echo '84 524'); tapw $NODE; sleep 3; shot j_story_node1
 tapw 270 884; sleep 4; shot k_prepare_team
 tapw 270 850; sleep 8; shot l_battle_8s
-sleep 12; shot m_battle_20s
+for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; shot burst_$i; done; shot m_battle_20s
 sleep 15; shot n_battle_35s
 sleep 25; shot o_battle_60s
 sleep 30; shot p_battle_90s
