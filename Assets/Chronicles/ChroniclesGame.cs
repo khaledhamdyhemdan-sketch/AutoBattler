@@ -2928,17 +2928,17 @@ namespace MythicChronicles
                 if (audio != null) audio.SetVolumes(draftMusic, draftEffects);
                 notice = saved ? "Audio preferences saved." : "Could not save settings.";
             }
-            if (GUI.Button(new Rect(66, 692, 408, 40), "RESTART FIRST-TIME GUIDE"))
+            if (GUI.Button(new Rect(66, 686, 408, 38), "RESTART FIRST-TIME GUIDE"))
             {
                 notice = progress.RestartTutorial() ?
                     "First-time guide restarted." : "Could not restart guide.";
                 if (progress.Data.tutorialCompleted == false) page = Page.Home;
             }
-            GUI.Label(new Rect(66, 742, 408, 27),
+            GUI.Label(new Rect(66, 734, 408, 27),
                 "SERVER: " + (catalogClient == null ?
                     "OFFLINE MODE" : catalogClient.Status), tiny);
             GUI.enabled = catalogClient != null && !catalogClient.Busy;
-            if (GUI.Button(new Rect(66, 774, 408, 32), "CHECK PUBLIC GAME API"))
+            if (GUI.Button(new Rect(66, 762, 408, 30), "CHECK PUBLIC GAME API"))
                 catalogClient.CheckReadOnlyCatalog(publicCatalogServerUrl);
             GUI.enabled = true;
             if (GUI.Button(new Rect(40, 845, 460, 54), "RETURN HOME", bigButton))
