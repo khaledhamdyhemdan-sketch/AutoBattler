@@ -783,8 +783,8 @@ namespace MythicChronicles
                 bool claimed = progress.Data.passLevelsClaimed.Contains(i);
                 bool ready = i <= level && !claimed;
                 GUI.Box(new Rect(6, y, 460, 52), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(16, y + 6, 60, 40), "LV " + i, subtitle);
-                GUI.Label(new Rect(86, y + 6, 260, 40),
+                GUI.Label(new Rect(30, y + 8, 60, 40), "LV " + i, subtitle);
+                GUI.Label(new Rect(98, y + 8, 250, 40),
                     ChroniclesBattlePass.RewardLabel(i), tiny);
                 GUI.enabled = ready;
                 if (GUI.Button(new Rect(356, y + 8, 102, 36),
@@ -868,7 +868,7 @@ namespace MythicChronicles
                 "  •  " + (ChroniclesGuild.MemberCount) + " MEMBERS" +
                 "\nOffline prototype - live guilds arrive with the server.", pageDesc);
             GUI.Box(new Rect(26, 348, 488, 108), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(44, 358, 300, 88),
+            GUI.Label(new Rect(60, 368, 290, 80),
                 "WEEKLY ACTIVITY: " + weekly +
                 "\nYour contribution today: " + guild.contributionToday + "/" +
                 ChroniclesGuild.DailyContributionCap +
@@ -882,7 +882,7 @@ namespace MythicChronicles
                     "Chest already claimed this week.";
             GUI.enabled = true;
             GUI.Box(new Rect(26, 470, 488, 108), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(44, 480, 300, 88),
+            GUI.Label(new Rect(60, 490, 290, 80),
                 "GUILD BOSS - DAILY" +
                 "\nGuild damage today: " + bossTotal.ToString("N0") +
                 " (yours " + guild.guildBossDamageToday.ToString("N0") + ")" +
@@ -1028,8 +1028,8 @@ namespace MythicChronicles
                 BountyDefinition def = daily[i];
                 float y = i * 105f;
                 GUI.Box(new Rect(6, y, 460, 99), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(16, y + 7, 300, 27), def.name, rowText);
-                GUI.Label(new Rect(16, y + 36, 295, 57),
+                GUI.Label(new Rect(36, y + 14, 280, 27), def.name, rowText);
+                GUI.Label(new Rect(36, y + 42, 275, 50),
                     def.hours + "h  •  " + def.minHeroes + "+ heroes  •  power " +
                     def.requiredPower + "\n" + def.RewardLabel, tiny);
                 ActiveBounty running = progress.FindActiveBounty(def.id);
