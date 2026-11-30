@@ -45,7 +45,7 @@ namespace MythicChronicles
         private float summonRevealStart = -99f;
         private bool lastVictory;
         private int clearedStageBeforeBattle = -1;
-        private Vector2 chapterScroll, rosterScroll, formationScroll, gearScroll, runeScroll;
+        private Vector2 chapterScroll, moreScroll, rosterScroll, formationScroll, gearScroll, runeScroll;
         private GUIStyle heading, subtitle, tiny, pageDesc;
         private GUIStyle rowText, tinyCenter, cellText;
         private GUIStyle bigButton;
@@ -344,7 +344,7 @@ namespace MythicChronicles
                 {
                     case 0: page = Page.Heroes; break;
                     case 1: page = Page.Formation; break;
-                    case 2: page = Page.Chapters; break;
+                    case 2: chapterScroll = StoryMapScroll(); page = Page.Chapters; break;
                     case 3: page = Page.Summon; break;
                     default: page = Page.Home; break;
                 }
@@ -460,7 +460,7 @@ namespace MythicChronicles
                 inLabyrinth = false;
                 inArenaTraining = false;
                 activeTrialMode = TrialMode.Normal;
-                chapterScroll = Vector2.zero;
+                chapterScroll = StoryMapScroll();
                 page = Page.Chapters;
             }
 
@@ -477,6 +477,7 @@ namespace MythicChronicles
             if (GUI.Button(new Rect(186, 813, 80, 61), "STORY", navStyle))
             {
                 inTower = false; activeTrialMode = TrialMode.Normal;
+                chapterScroll = StoryMapScroll();
                 page = Page.Chapters;
             }
             if (GUI.Button(new Rect(270, 813, 80, 61), "SUMMON", navStyle))
@@ -569,8 +570,8 @@ namespace MythicChronicles
                 "TOURNAMENT", "SETTINGS"
             };
             int rows = (names.Length + 1) / 2;
-            chapterScroll = GUI.BeginScrollView(new Rect(19, 340, 505, 545),
-                chapterScroll, new Rect(0, 0, 471, rows * 80f));
+            moreScroll = GUI.BeginScrollView(new Rect(19, 340, 505, 545),
+                moreScroll, new Rect(0, 0, 471, rows * 80f));
             for (int i = 0; i < names.Length; i++)
             {
                 int row = i / 2, col = i % 2;
@@ -1423,6 +1424,14 @@ namespace MythicChronicles
             stageId = stage.id;
             notice = "Select six heroes, including two from " + origin + ".";
             page = Page.Formation;
+        }
+
+        // Story map opens on the chapter holding the player's next stage.
+        private Vector2 StoryMapScroll()
+        {
+            int chapter = Mathf.Clamp(progress.Data.lastClearedStage / 10, 0,
+                WorldsCatalog.Chapters.Length - 1);
+            return new Vector2(0f, Mathf.Max(0f, chapter * 498f - 40f));
         }
 
         private void Chapters()
@@ -2905,6 +2914,7 @@ namespace MythicChronicles
                 inArenaTraining = false;
                 inElementalGate = false; inEventAdventure = false; inGuildBoss = false; inTournament = false;
                 activeTrialMode = TrialMode.Normal;
+                chapterScroll = StoryMapScroll();
                 page = Page.Chapters;
             }
         }
