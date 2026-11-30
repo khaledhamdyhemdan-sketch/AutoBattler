@@ -653,11 +653,11 @@ namespace MythicChronicles
         private void ElementalGates()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 214, 480, 54), "ELEMENTAL GATES", 24);
-            GUI.Label(new Rect(29, 270, 479, 44),
-                "Element-locked dungeons. Your whole team must share the gate's element." +
+            GUI.Label(new Rect(29, 266, 479, 74),
+                "Element-locked dungeons. Your team must share the gate's element." +
                 "\nAttempts left today: " + progress.GateAttemptsRemaining() + "/" +
                 ChroniclesElementalGates.DailyAttempts + "  •  All gates open Sunday",
-                subtitle);
+                pageDesc);
             HeroElement[] order =
             {
                 HeroElement.Fire, HeroElement.Water, HeroElement.Nature,
@@ -976,8 +976,8 @@ namespace MythicChronicles
                 "WEEKLY 8-SEAT BRACKET  •  ENDS IN " + left.Days + "D " +
                 left.Hours + "H\nOffline prototype - live brackets arrive " +
                 "with the server.", pageDesc);
-            GUI.Box(new Rect(26, 350, 488, 130), "");
-            GUI.Label(new Rect(44, 362, 440, 106),
+            GUI.Box(new Rect(26, 350, 488, 130), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(62, 366, 416, 100),
                 "STATUS: " + ChroniclesTournament.PlacementLabel(won, out_) +
                 "\nROUNDS WON: " + won + "/" + ChroniclesTournament.Rounds +
                 "\nREWARD: " + ChroniclesTournament.RewardLabel(won, out_) +
