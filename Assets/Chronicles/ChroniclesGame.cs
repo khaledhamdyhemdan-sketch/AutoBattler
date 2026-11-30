@@ -718,9 +718,9 @@ namespace MythicChronicles
                 bool cleared = stage <= state.highestCleared;
                 bool playable = progress.CanEnterAdventureStage(def.id, stage);
                 GUI.Box(new Rect(26, y, 488, 56), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(44, y + 6, 250, 24),
+                GUI.Label(new Rect(58, y + 6, 236, 24),
                     "STAGE " + stage + (cleared ? "  •  CLEARED" : ""), subtitle);
-                GUI.Label(new Rect(44, y + 30, 320, 22),
+                GUI.Label(new Rect(58, y + 30, 320, 22),
                     ChroniclesEventAdventures.CurrencyReward(stage, !cleared) + " " +
                     def.currencyName + "  •  " +
                     ChroniclesEventAdventures.GoldReward(stage) + " gold", tiny);
@@ -739,14 +739,14 @@ namespace MythicChronicles
                 y += 62f;
             }
             y += 8f;
-            GUI.Label(new Rect(44, y, 400, 30), "MILESTONE REWARDS", subtitle);
+            GUI.Label(new Rect(58, y, 400, 30), "MILESTONE REWARDS", subtitle);
             y += 36f;
             foreach (int threshold in ChroniclesEventAdventures.MilestoneThresholds)
             {
                 bool claimed = state.milestonesClaimed.Contains(threshold);
                 bool ready = state.currencyEarned >= threshold && !claimed;
                 GUI.Box(new Rect(26, y, 488, 52), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(44, y + 6, 300, 40),
+                GUI.Label(new Rect(58, y + 6, 320, 40),
                     threshold + " " + def.currencyName + "\n" +
                     ChroniclesEventAdventures.MilestoneRewardLabel(threshold), tiny);
                 GUI.enabled = ready;
@@ -939,8 +939,8 @@ namespace MythicChronicles
                 bool gifted = progress.Data.friends.giftUtcDay == today &&
                     progress.Data.friends.giftsClaimedToday.Contains(friend.name);
                 GUI.Box(new Rect(26, y, 488, 84), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(44, y + 8, 250, 30), friend.name, rowText);
-                GUI.Label(new Rect(44, y + 40, 260, 40),
+                GUI.Label(new Rect(58, y + 8, 236, 30), friend.name, rowText);
+                GUI.Label(new Rect(58, y + 40, 236, 40),
                     "Champion: " + friend.championLabel +
                     "\nDaily gift: " + friend.giftGold + " gold + " +
                     friend.giftPoints + " pts", tiny);
