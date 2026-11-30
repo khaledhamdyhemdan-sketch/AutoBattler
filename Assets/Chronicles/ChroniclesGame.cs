@@ -697,6 +697,12 @@ namespace MythicChronicles
 
         private void EventAdventure()
         {
+            // zero-padding copies so label text lands at the exact rect y
+            // (skin label padding pushed rows onto the ornate frame line)
+            GUIStyle evSub = new GUIStyle(subtitle) {
+                padding = new RectOffset(0, 0, 0, 0) };
+            GUIStyle evTiny = new GUIStyle(tiny) {
+                padding = new RectOffset(0, 0, 0, 0) };
             var def = ChroniclesEventAdventures.Active(System.DateTime.UtcNow);
             var next = ChroniclesEventAdventures.Next(System.DateTime.UtcNow);
             var state = progress.AdventureState(def.id);
@@ -718,12 +724,12 @@ namespace MythicChronicles
                 bool cleared = stage <= state.highestCleared;
                 bool playable = progress.CanEnterAdventureStage(def.id, stage);
                 GUI.Box(new Rect(26, y, 488, 68), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(58, y + 8, 236, 24),
-                    "STAGE " + stage + (cleared ? "  •  CLEARED" : ""), subtitle);
-                GUI.Label(new Rect(58, y + 36, 320, 22),
+                GUI.Label(new Rect(58, y + 10, 236, 24),
+                    "STAGE " + stage + (cleared ? "  •  CLEARED" : ""), evSub);
+                GUI.Label(new Rect(58, y + 38, 320, 22),
                     ChroniclesEventAdventures.CurrencyReward(stage, !cleared) + " " +
                     def.currencyName + "  •  " +
-                    ChroniclesEventAdventures.GoldReward(stage) + " gold", tiny);
+                    ChroniclesEventAdventures.GoldReward(stage) + " gold", evTiny);
                 GUI.enabled = playable;
                 if (GUI.Button(new Rect(402, y + 14, 96, 40), cleared ? "REPLAY" : "FIGHT"))
                 {
@@ -746,9 +752,9 @@ namespace MythicChronicles
                 bool claimed = state.milestonesClaimed.Contains(threshold);
                 bool ready = state.currencyEarned >= threshold && !claimed;
                 GUI.Box(new Rect(26, y, 488, 62), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(58, y + 10, 320, 40),
+                GUI.Label(new Rect(58, y + 12, 320, 40),
                     threshold + " " + def.currencyName + "\n" +
-                    ChroniclesEventAdventures.MilestoneRewardLabel(threshold), tiny);
+                    ChroniclesEventAdventures.MilestoneRewardLabel(threshold), evTiny);
                 GUI.enabled = ready;
                 if (GUI.Button(new Rect(402, y + 12, 96, 36),
                     claimed ? "TAKEN" : "CLAIM"))
