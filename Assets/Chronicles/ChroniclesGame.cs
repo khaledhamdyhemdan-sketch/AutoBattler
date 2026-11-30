@@ -501,25 +501,22 @@ namespace MythicChronicles
         {
             // Slim dark text backing instead of an ornate frame, so the
             // scene stays clean and the label stays readable.
-            {
-                Color keepBg = GUI.color;
-                GUI.color = new Color(0f, 0f, 0f, .55f);
-                GUI.DrawTexture(new Rect(labelRect.x + 4f, labelRect.y + 2f,
-                    labelRect.width - 8f, labelRect.height - 4f),
-                    Texture2D.whiteTexture);
-                GUI.color = keepBg;
-            }
-            GUI.DrawTexture(new Rect(labelRect.x - 8f, labelRect.y - 2f,
-                labelRect.width + 16f, labelRect.height + 4f),
+            // Soft glow backing only: hard-edged dark rectangles read as
+            // glitches over the scene art.
+            GUI.DrawTexture(new Rect(labelRect.x - 14f, labelRect.y - 6f,
+                labelRect.width + 28f, labelRect.height + 12f),
                 OrnateGuiSkin.Glow("door_label_bg",
-                    new Color(0f, 0f, 0f, .6f)));
+                    new Color(0f, 0f, 0f, .8f)));
             if (locked)
             {
                 // Darken the building and pin a lock plate on it, like the
                 // reference home-city screens do for gated buildings.
                 Color pre = GUI.color;
-                GUI.color = new Color(0f, 0f, 0f, .45f);
-                GUI.DrawTexture(hotspot, Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 1f, 1f, .7f);
+                GUI.DrawTexture(new Rect(hotspot.x - 10f, hotspot.y - 10f,
+                    hotspot.width + 20f, hotspot.height + 20f),
+                    OrnateGuiSkin.Glow("door_lock_shade",
+                        new Color(0f, 0f, 0f, .7f)));
                 GUI.color = pre;
                 // Keep the lock plate below the currency bar (bottom at ~170).
                 Rect plate = new Rect(Mathf.Clamp(hotspot.center.x - 70f, 4f, 396f),
@@ -534,9 +531,6 @@ namespace MythicChronicles
                     alignment = TextAnchor.MiddleCenter, fontSize = 12 };
                 lockStyle.normal.textColor = new Color(.92f, .92f, .95f);
                 lockStyle.wordWrap = false; lockStyle.clipping = TextClipping.Overflow;
-                GUI.color = new Color(0f, 0f, 0f, .6f);
-                GUI.DrawTexture(plate, Texture2D.whiteTexture);
-                GUI.color = pre;
                 GUI.Label(plate, "LOCKED\n" + lockHint, lockStyle);
                 return false;
             }
