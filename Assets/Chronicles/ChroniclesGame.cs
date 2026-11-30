@@ -868,7 +868,7 @@ namespace MythicChronicles
                 "  •  " + (ChroniclesGuild.MemberCount) + " MEMBERS" +
                 "\nOffline prototype - live guilds arrive with the server.", pageDesc);
             GUI.Box(new Rect(26, 348, 488, 108), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(60, 368, 290, 80),
+            GUI.Label(new Rect(60, 358, 290, 80),
                 "WEEKLY ACTIVITY: " + weekly +
                 "\nYour contribution today: " + guild.contributionToday + "/" +
                 ChroniclesGuild.DailyContributionCap +
@@ -882,7 +882,7 @@ namespace MythicChronicles
                     "Chest already claimed this week.";
             GUI.enabled = true;
             GUI.Box(new Rect(26, 470, 488, 108), "", OrnateGuiSkin.RowBox());
-            GUI.Label(new Rect(60, 490, 290, 80),
+            GUI.Label(new Rect(60, 480, 290, 80),
                 "GUILD BOSS - DAILY" +
                 "\nGuild damage today: " + bossTotal.ToString("N0") +
                 " (yours " + guild.guildBossDamageToday.ToString("N0") + ")" +
@@ -903,25 +903,29 @@ namespace MythicChronicles
                 page = Page.Formation;
             }
             GUI.enabled = true;
-            float my = 592f;
+            gearScroll = GUI.BeginScrollView(new Rect(19, 592, 505, 214),
+                gearScroll, new Rect(0, 0, 471,
+                    ChroniclesGuild.BossMilestones.Length * 58f + 8f));
+            float my = 4f;
             foreach (int threshold in ChroniclesGuild.BossMilestones)
             {
                 bool claimed = guild.guildBossMilestonesClaimed.Contains(threshold);
                 bool ready = bossTotal >= threshold && !claimed;
-                GUI.Box(new Rect(26, my, 488, 50), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(44, my + 5, 310, 40),
+                GUI.Box(new Rect(6, my, 460, 50), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(36, my + 4, 320, 40),
                     threshold.ToString("N0") + " damage\n" +
                     ChroniclesGuild.BossMilestoneLabel(threshold), tiny);
                 GUI.enabled = ready;
-                if (GUI.Button(new Rect(402, my + 8, 96, 34),
+                if (GUI.Button(new Rect(368, my + 8, 88, 34),
                     claimed ? "TAKEN" : "CLAIM"))
                     notice = progress.ClaimGuildBossMilestone(threshold) ?
                         "Guild boss milestone: " +
                         ChroniclesGuild.BossMilestoneLabel(threshold) :
                         "Guild has not reached that damage yet.";
                 GUI.enabled = true;
-                my += 56f;
+                my += 58f;
             }
+            GUI.EndScrollView();
         }
 
         private void Friends()
@@ -939,8 +943,8 @@ namespace MythicChronicles
                 bool gifted = progress.Data.friends.giftUtcDay == today &&
                     progress.Data.friends.giftsClaimedToday.Contains(friend.name);
                 GUI.Box(new Rect(26, y, 488, 84), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(58, y + 8, 236, 30), friend.name, rowText);
-                GUI.Label(new Rect(58, y + 40, 236, 40),
+                GUI.Label(new Rect(58, y + 6, 236, 30), friend.name, rowText);
+                GUI.Label(new Rect(58, y + 32, 236, 40),
                     "Champion: " + friend.championLabel +
                     "\nDaily gift: " + friend.giftGold + " gold + " +
                     friend.giftPoints + " pts", tiny);
