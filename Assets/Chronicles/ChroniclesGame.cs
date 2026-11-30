@@ -2902,7 +2902,7 @@ namespace MythicChronicles
         private void Settings()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 254, 480, 54), "GAME SETTINGS", 24);
-            GUI.Box(new Rect(30, 326, 480, 500), "", OrnateGuiSkin.RowBox());
+            GUI.Box(new Rect(30, 326, 480, 500), "");
             GUI.Label(new Rect(62, 352, 416, 40),
                 "MUSIC: " + Mathf.RoundToInt(draftMusic * 100f) + "%", subtitle);
             draftMusic = GUI.HorizontalSlider(new Rect(76, 400, 388, 25),
