@@ -35,7 +35,7 @@ go 477 f_more
 for it in "146 458 s_daily" "146 539 s_achieve" "146 858 s_shop" "381 858 s_mail" "381 618 s_relic" "146 699 s_towers" "381 539 s_afk" "146 618 s_login" "381 699 s_boss" "146 778 s_laby" "381 778 s_arena"; do set -- $it; tapw $1 $2; sleep 2; shot $3; go 477 f_more_back; done
 SW(){ go 477 f_more_x; adb shell input swipe 516 480 516 900 1200; sleep 2; }
 SW; shot f_more_scrolled
-for it in "146 538 s_bounty" "381 538 s_legacy" "146 618 s_gates" "381 618 s_evadv" "146 698 s_season" "381 698 s_rank" "146 778 s_guild" "381 778 s_friends" "146 858 s_tourn" "381 858 s_settings"; do set -- $it; SW; tapw $1 $2; sleep 2; shot $3; done
+for it in "146 524 s_bounty" "381 524 s_legacy" "146 604 s_gates" "381 604 s_evadv" "146 684 s_season" "381 684 s_rank" "146 764 s_guild" "381 764 s_friends" "146 844 s_tourn" "381 844 s_settings"; do set -- $it; SW; tapw $1 $2; sleep 2; shot $3; done
 go 477 f_more_back2
 tapw 380 380; sleep 3; shot i_formation
 tapw 270 480; sleep 2; shot i2_formation_tap
