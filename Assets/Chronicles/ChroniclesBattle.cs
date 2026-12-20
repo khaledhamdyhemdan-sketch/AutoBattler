@@ -21,6 +21,10 @@ namespace MythicChronicles
             public bool savedOnce;
             public float speed = 100f, gauge, hasteT;
             public int turnsSinceSkill;
+            public ActionKind pending;
+            public Combatant locked;
+            public float windup;
+            public bool requested;
             public Combatant forcedTarget;
             public bool boss;
             public float bossSpecialTimer = 9f;
@@ -91,7 +95,10 @@ namespace MythicChronicles
         {
             raidMode = raidBattle;
             raidDamage = 0f;
-            if (chosen == null || squad == null || squad.Count != PlayerProgressService.TeamSize) throw new ArgumentException("Battle requires stage and six heroes.");
+            if (chosen == null || squad == null || squad.Count != (LiveArena ? 5 : PlayerProgressService.TeamSize))
+                throw new ArgumentException("Invalid battle squad size or stage.");
+            if (LiveArena) PanelLayout = false;
+            HeroSkillEffects.PanelMode = PanelLayout;
             stage = chosen; finished = onFinished;
             // Battle-start banner: stage name; tournament rounds say ROUND N.
             bannerText = mode == TrialMode.Normal ?
@@ -400,14 +407,14 @@ namespace MythicChronicles
             sandstoneDarkMaterial = CreateMaterial(new Color(.40f, .30f, .21f));
             if (!PanelLayout)
             {
-            MakePrimitive("Arena Floor", PrimitiveType.Cube, new Vector3(0f, -.40f, 0f), new Vector3(9f, .5f, 12f), groundMaterial, transform);
-            MakePrimitive("Alliance Boundary", PrimitiveType.Cube, new Vector3(0f, -.10f, 0f), new Vector3(8f, .02f, .06f), goldMaterial, transform);
+            MakePrimitive("Arena Floor", PrimitiveType.Cube, new Vector3(0f, -.40f, 0f), new Vector3(LiveArena ? 32f : 9f, .5f, 12f), groundMaterial, transform);
+            MakePrimitive("Alliance Boundary", PrimitiveType.Cube, new Vector3(0f, -.10f, 0f), LiveArena ? new Vector3(.045f, .02f, 11f) : new Vector3(8f, .02f, .06f), goldMaterial, transform);
             }
             for (int side = -1; !PanelLayout && side <= 1; side += 2)
             {
                 for (int end = -1; end <= 1; end += 2)
                 {
-                    float px = side * 4.0f, pz = end * 3.9f;
+                    float px = side * (LiveArena ? 8.5f : 4f), pz = end * 3.9f;
                     MakePrimitive("Ruin Pillar Base", PrimitiveType.Cylinder, new Vector3(px, -.02f, pz), new Vector3(.9f, .28f, .9f), sandstoneDarkMaterial, transform);
                     MakePrimitive("Ruin Pillar", PrimitiveType.Cylinder, new Vector3(px, .8f, pz), new Vector3(.65f, 1.1f, .65f), sandstoneMaterial, transform);
                     MakePrimitive("Ruin Pillar Capital", PrimitiveType.Cylinder, new Vector3(px, 1.88f, pz), new Vector3(.85f, .22f, .85f), sandstoneDarkMaterial, transform);
@@ -430,7 +437,7 @@ namespace MythicChronicles
             }
             else
             {
-            cam.fieldOfView = 50f;
+            cam.fieldOfView = LiveArena ? 36f : 50f;
             // Lower, more side-on view: heroes read upright with visible depth
             // between front and back rows (AFK Arena/Omniheroes battle framing).
             cameraObject.transform.position = new Vector3(0f, 9.2f, -13.8f);
@@ -468,7 +475,7 @@ namespace MythicChronicles
                 else
                 {
                     backdrop.transform.position = new Vector3(0f, -13f, 18f);
-                    backdrop.transform.localScale = new Vector3(18f, 33f, 1f);
+                    backdrop.transform.localScale = new Vector3(LiveArena ? 72f : 18f, 33f, 1f);
                 }
                 Shader backdropShader = ChroniclesShaders.FindAny(
                     "Unlit/Texture", "Sprites/Default",
@@ -616,6 +623,9 @@ namespace MythicChronicles
             float x = front ? (slot - 1) * 2.2f : (slot - 4) * 2.45f;
             float z = (front ? 1.6f : 3.9f) * (side == 0 ? -1f : 1f);
             destination = new Vector3(x, 1.0f, z);
+            if (LiveArena)
+                destination = new Vector3((side == 0 ? -1f : 1f) * (front ? 3.25f : 6.15f),
+                    1f, front ? (slot - 1) * 2.65f : (slot - 3.5f) * 3.25f);
             }
             float tier = hero.rarity == Rarity.UR ? 1.30f :
                 hero.rarity == Rarity.SSR ? 1.20f :
@@ -638,6 +648,7 @@ namespace MythicChronicles
                 panelCardSize = panelCardSizeLocal,
                 arrivalPosition = destination + (PanelLayout ?
                     new Vector3(0f, side == 0 ? -4f : 4f, 0f) :
+                    LiveArena ? new Vector3(side == 0 ? -5f : 5f, 0f, 0f) :
                     new Vector3(0f, 0f, side == 0 ? -5f : 5f)),
                 panelAnchor = destination,
                 slot = slot
@@ -833,7 +844,7 @@ namespace MythicChronicles
         public void Tick(float frameDt, float unscaledDt)
         {
             if (ended || Paused) return;
-            float dt = Mathf.Min(.05f, frameDt * Speed);
+            float dt = LiveArena ? Mathf.Min(.05f, frameDt) * Speed : Mathf.Min(.05f, frameDt * Speed);
             if (hitStopT > 0f)
             {
                 hitStopT -= unscaledDt;
@@ -903,11 +914,12 @@ namespace MythicChronicles
                 TickStatuses(f, dt);
                 if (!f.Alive) continue;
                 if (f.boss) TickBossMechanics(f, dt);
+                if (LiveArena) continue;
                 if (f.stunned > 0f || !f.Alive) { }
                 else f.visual.Play(HeroAnimation.Idle);
             }
-            turnWait -= dt;
-            if (turnWait <= 0f)
+            if (LiveArena) StepArena(dt);
+            else if ((turnWait -= dt) <= 0f)
             {
                 turnWait = TurnGap;
                 TakeTurn();
@@ -1150,7 +1162,6 @@ namespace MythicChronicles
             }
             Combatant target = FindTarget(actor);
             if (target == null) return;
-            HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (actor.energy >= 100f)
             {
                 actor.energy = 0f;
@@ -1166,9 +1177,154 @@ namespace MythicChronicles
             actor.turnsSinceSkill++;
             actor.visual.Play(HeroAnimation.Attack);
             if (PanelLayout) { actor.lungeT = .36f; actor.lungeTarget = target; }
+            ResolveBasic(actor, target);
+        }
+
+        private void ResolveBasic(Combatant actor, Combatant target)
+        {
+            HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             Hit(actor, target, actor.attack * 3f);
             actor.energy = Mathf.Min(100f, actor.energy + (kit != null &&
                 kit.passive == HeroPassive.Enchantress ? 30f + 8f * PassiveScale(actor.hero.rarity) : 34f));
+        }
+
+        public bool LiveArena { get; set; }
+        private bool autoCast = true;
+        private float cinematicLock;
+        private enum ActionKind { None, Basic, Skill, Ultimate }
+
+        private static bool IsMelee(Combatant f)
+        {
+            return f.hero.role == CombatRole.Tank || f.hero.role == CombatRole.Warrior ||
+                f.hero.role == CombatRole.Assassin;
+        }
+
+        private void StepArena(float dt)
+        {
+            cinematicLock = Mathf.Max(0f, cinematicLock - dt);
+            foreach (Combatant f in units)
+            {
+                if (!f.Alive) continue;
+                f.hasteT = Mathf.Max(0f, f.hasteT - dt);
+                float tempo = Mathf.Clamp(EffectiveSpeed(f) / 100f, .35f, 2f);
+                f.attackCd -= dt * tempo;
+                f.skillCd -= dt * tempo;
+                if (f.stunned > 0f)
+                {
+                    f.pending = ActionKind.None;
+                    f.locked = null;
+                    continue;
+                }
+                if (f.pending != ActionKind.None)
+                {
+                    f.windup -= dt;
+                    if (f.windup > 0f) continue;
+                    ActionKind action = f.pending;
+                    Combatant victim = f.locked;
+                    f.pending = ActionKind.None;
+                    f.locked = null;
+                    if (victim == null || !victim.Alive) continue;
+                    if (action == ActionKind.Ultimate)
+                    {
+                        if (f.energy < 100f) continue;
+                        f.energy = 0f;
+                        f.requested = false;
+                        CastUltimate(f, victim);
+                    }
+                    else if (action == ActionKind.Skill)
+                    {
+                        f.skillCd = 4.5f;
+                        CastSkill(f, victim);
+                    }
+                    else
+                    {
+                        if (IsMelee(f) && Vector3.Distance(f.model.transform.position,
+                            victim.model.transform.position) > 2.4f) continue;
+                        ResolveBasic(f, victim);
+                    }
+                    f.attackCd = action == ActionKind.Basic ? 1.05f : 1.35f;
+                    continue;
+                }
+                if (f.attackCd > .75f) continue;
+                Combatant target = FindTarget(f);
+                if (target == null) continue;
+                Vector3 pos = f.model.transform.position;
+                Vector3 enemy = target.model.transform.position;
+                bool melee = IsMelee(f);
+                float range = melee ? 1.65f : 11f;
+                if (Vector3.Distance(pos, enemy) > range)
+                {
+                    float lane = ((f.slot % 3) - 1) * .65f;
+                    Vector3 stop = enemy + new Vector3(pos.x < enemy.x ? -1.15f : 1.15f, 0f, lane);
+                    f.model.transform.position = Vector3.MoveTowards(pos, stop,
+                        (f.hero.role == CombatRole.Assassin ? 6f : 3.6f) * dt * tempo);
+                    f.visual.Play(HeroAnimation.Run);
+                    continue;
+                }
+                if (f.attackCd > 0f) { f.visual.Play(HeroAnimation.Idle); continue; }
+                bool ult = f.energy >= 100f && (f.side != 0 || autoCast || f.requested)
+                    && cinematicLock <= 0f;
+                f.pending = ult ? ActionKind.Ultimate :
+                    f.skillCd <= 0f ? ActionKind.Skill : ActionKind.Basic;
+                f.locked = target;
+                f.windup = ult ? .42f : f.pending == ActionKind.Skill ? .32f :
+                    melee ? .21f : .18f + Vector3.Distance(pos, enemy) / 24f;
+                if (ult) cinematicLock = 1.9f;
+                f.visual.Play(ult ? HeroAnimation.Ultimate :
+                    f.pending == ActionKind.Skill ? HeroAnimation.Skill : HeroAnimation.Attack);
+            }
+        }
+
+        // Screen-space controls stay inside the device safe area.
+        public bool DrawArenaControls()
+        {
+            Matrix4x4 saved = GUI.matrix;
+            Color tint = GUI.color;
+            bool enabled = GUI.enabled;
+            try
+            {
+                Rect safe = Screen.safeArea;
+                float s = Mathf.Max(.01f, Mathf.Min(safe.width / 960f, safe.height / 540f));
+                GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+                DrawWorldLabels(s);
+                float left = safe.xMin / s + 10f;
+                float top = (Screen.height - safe.yMax) / s + 8f;
+                float right = safe.xMax / s - 10f;
+                float bottom = (Screen.height - safe.yMin) / s - 8f;
+                GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold };
+                GUI.Box(new Rect(left, top, 170f, 42f), "5v5   /   " + Mathf.CeilToInt(SecondsLeft) + "s", button);
+                if (GUI.Button(new Rect(right - 342f, top, 90f, 42f), Paused ? "Resume" : "Pause", button))
+                    Paused = !Paused;
+                if (GUI.Button(new Rect(right - 246f, top, 64f, 42f), Speed + "x", button))
+                    Speed = Speed >= 3f ? 1f : Speed + 1f;
+                if (GUI.Button(new Rect(right - 176f, top, 86f, 42f), autoCast ? "Auto" : "Manual", button))
+                    autoCast = !autoCast;
+                if (GUI.Button(new Rect(right - 84f, top, 84f, 42f), "Exit", button)) return true;
+                foreach (Combatant f in units)
+                {
+                    if (f.side != 0) continue;
+                    float x = Screen.width / (2f * s) - 193f + 78f * f.slot;
+                    float y = bottom - 79f;
+                    Rect icon = new Rect(x, y, 68f, 66f);
+                    GUI.color = !f.Alive ? Color.gray : f.requested ? Color.cyan :
+                        f.energy >= 100f ? new Color(1f, .78f, .25f) : Color.white;
+                    GUI.DrawTexture(icon, Texture2D.whiteTexture);
+                    Texture2D art = ChroniclesPortraitAssets.Static(f.hero.id);
+                    if (art != null) GUI.DrawTexture(new Rect(x+3f,y+3f,62f,60f), art, ScaleMode.ScaleAndCrop);
+                    GUI.color = Color.white;
+                    GUI.enabled = enabled && !Paused && !autoCast && f.Alive && f.energy >= 100f;
+                    if (GUI.Button(icon, GUIContent.none, GUIStyle.none)) f.requested = !f.requested;
+                    GUI.enabled = enabled;
+                    GUI.color = Color.black;
+                    GUI.DrawTexture(new Rect(x,y+66f,68f,13f), Texture2D.whiteTexture);
+                    GUI.color = new Color(.32f,.88f,.58f);
+                    GUI.DrawTexture(new Rect(x,y+67f,68f*Mathf.Clamp01(f.hp/f.maxHp),5f), Texture2D.whiteTexture);
+                    GUI.color = Color.cyan;
+                    GUI.DrawTexture(new Rect(x,y+73f,68f*Mathf.Clamp01(f.energy/100f),5f), Texture2D.whiteTexture);
+                }
+                return false;
+            }
+            finally { GUI.matrix = saved; GUI.color = tint; GUI.enabled = enabled; }
         }
 
         private void TickStatuses(Combatant hero, float dt)
@@ -1515,7 +1671,7 @@ namespace MythicChronicles
             actor.energy = Mathf.Min(100f, actor.energy + 9f);
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
-            actor.visual.Play(HeroAnimation.Skill);
+            if (!LiveArena) actor.visual.Play(HeroAnimation.Skill);
             actor.castPopT = .55f;
             HeroSkillEffects.Play(actor.hero, false,
                 actor.model.transform, target == null ? null : target.model.transform);
@@ -1551,7 +1707,7 @@ namespace MythicChronicles
         {
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
-            actor.visual.Play(HeroAnimation.Ultimate);
+            if (!LiveArena) actor.visual.Play(HeroAnimation.Ultimate);
             actor.castPopT = .8f;
             CutIn(actor, kit != null ? kit.ultimateName : string.Empty, true);
             HeroSkillEffects.Play(actor.hero, true,
@@ -1893,8 +2049,13 @@ namespace MythicChronicles
                 GUI.matrix = oldM;
                 GUI.color = Color.white;
             }
+            Matrix4x4 beforeOverlay = GUI.matrix;
+            if (LiveArena)
+                GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - Screen.height * .5625f) * .5f, 0f, 0f),
+                    Quaternion.identity, new Vector3(Screen.height / 960f, Screen.height / 960f, 1f));
             DrawCutIn();
             DrawBanner();
+            GUI.matrix = beforeOverlay;
         }
 
         private void DrawBanner()
