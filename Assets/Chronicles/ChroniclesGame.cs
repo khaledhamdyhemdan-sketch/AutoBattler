@@ -2331,14 +2331,60 @@ namespace MythicChronicles
                 Mathf.RoundToInt((elemental.attackMultiplier - 1f) * 100f) +
                 "%  •  START ENERGY +" + elemental.startingEnergy, synText);
             GUI.enabled = progress.Data.selectedTeam.Count == PlayerProgressService.TeamSize;
-            if (GUI.Button(new Rect(40, 818, 460, 64),
+            if (GUI.Button(new Rect(30, 818, 300, 64),
                 inTower ? "START " + selectedTowerOrigin.ToString().ToUpperInvariant() +
                     " TOWER FLOOR " + selectedTowerFloor :
                 "START " + (activeTrialMode == TrialMode.Normal ?
                     "" : activeTrialMode.ToString().ToUpperInvariant() + " ") +
                 "STAGE " + stageId, bigButton))
                 BeginBattle();
+            GUI.enabled = progress.Data.selectedTeam.Count >= 5 && page == Page.Formation;
+            if (GUI.Button(new Rect(338, 818, 172, 64), "5v5 PRACTICE\nFirst 5 slots", OrnateGuiSkin.ButtonStyle(false)))
+                BeginLivePractice();
             GUI.enabled = true;
+        }
+
+        // Practice never enters the campaign/raid transaction or its reward callback.
+        private void BeginLivePractice()
+        {
+            var squad = new List<OwnedHero>();
+            foreach (string id in progress.Data.selectedTeam)
+            {
+                OwnedHero hero = progress.FindOwnedHero(id);
+                if (hero == null) { notice = "Missing practice hero."; return; }
+                squad.Add(hero);
+                if (squad.Count == 5) break;
+            }
+            StageDefinition stage = WorldsCatalog.GetStage(stageId) ?? WorldsCatalog.GetStage(1);
+            if (stage == null || squad.Count != 5 || battle != null) return;
+            battle = new GameObject("Chronicles - Live Practice").AddComponent<ChroniclesBattle>();
+            battle.LiveArena = true;
+            if (menuCamera != null) menuCamera.enabled = false;
+            if (menuAudio != null) menuAudio.enabled = false;
+            try
+            {
+                Screen.orientation = ScreenOrientation.LandscapeLeft;
+                battle.Initialize(stage, squad, progress.Data,
+                    won => EndLivePractice(won ? "Practice victory" : "Practice defeat"));
+                page = Page.Battle;
+                notice = "";
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                EndLivePractice("Could not start practice.");
+            }
+        }
+
+        private void EndLivePractice(string message)
+        {
+            if (battle != null) Destroy(battle.gameObject);
+            battle = null;
+            Screen.orientation = ScreenOrientation.Portrait;
+            if (menuCamera != null) menuCamera.enabled = true;
+            if (menuAudio != null) menuAudio.enabled = true;
+            page = Page.Formation;
+            notice = message;
         }
 
         // Rarity-colored frame accents, in the genre's gold/red conventions.
@@ -3215,6 +3261,11 @@ namespace MythicChronicles
         private void BattleHud(float scale)
         {
             if (battle == null) return;
+            if (battle.LiveArena)
+            {
+                if (battle.DrawArenaControls()) EndLivePractice("Practice ended");
+                return;
+            }
             battle.DrawWorldLabels(scale);
             if (battle.PanelLayout)
             {
