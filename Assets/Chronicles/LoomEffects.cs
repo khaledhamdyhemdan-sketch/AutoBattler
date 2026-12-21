@@ -98,7 +98,9 @@ namespace MythicChronicles
             public Color color;
             public Motif motif;
             public int rays, count;
-            public bool release;
+            public bool release, major;
+            public string hero;
+            public int salt;
         }
         readonly List<Cue> cues = new List<Cue>(36);
         readonly List<Vector3> vertices = new List<Vector3>(32000);
@@ -106,6 +108,8 @@ namespace MythicChronicles
         readonly List<Vector2> uv = new List<Vector2>(32000);
         readonly List<int> indices = new List<int>(48000);
         readonly Mesh mesh;
+        readonly Light castLight;
+        float brightness;
         readonly Material material;
         readonly Transform camera;
         readonly GameObject root;
@@ -120,6 +124,13 @@ namespace MythicChronicles
             if (!shader) { Debug.LogWarning("Missing Chronicles/LoomGlow"); return; }
             root = new GameObject("Loom skill ribbons");
             root.transform.SetParent(owner, true);
+            var glow = new GameObject("Cast light");
+            glow.transform.SetParent(root.transform, false);
+            castLight = glow.AddComponent<Light>();
+            castLight.type = LightType.Point;
+            castLight.range = 6f;
+            castLight.shadows = LightShadows.None;
+            castLight.enabled = false;
             mesh = new Mesh { name = "Loom dynamic ribbons" };
             mesh.MarkDynamic();
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -183,11 +194,13 @@ namespace MythicChronicles
             if (cues.Count == 36) cues.RemoveAt(0);
             int count;
             Motif motif = Resolve(id, big, out count);
+            bool featured = id=="ra" || id=="poseidon" || id=="zeus" || id=="anubis" || id=="isis";
             cues.Add(new Cue {
+                hero = featured ? id : null, major = big, salt = cues.Count*31,
                 motif = motif, count = count,
                 start = caster.position + Vector3.up, point = target.position,
-                follow = shape == Shape.Bloom || shape == Shape.Ward || shape == Shape.Orbit ? target : null,
-                release = release, shape = shape, age = -beat * .085f, life = big ? 1.02f : .57f,
+                follow = featured || shape == Shape.Bloom || shape == Shape.Ward || shape == Shape.Orbit ? target : null,
+                release = release, shape = shape, age = -beat * .085f, life = featured ? (big ? 1.28f : .8f) : (big ? 1.02f : .57f),
                 size = big ? 1.08f : .73f, phase = (seed % 29) * .217f + beat * 2.1f,
                 color = Color.HSVToRGB(Mathf.Repeat(hue + (seed % 11 - 5) * .006f,1), .83f, 1),
                 rays = 5 + seed % 5
@@ -198,6 +211,7 @@ namespace MythicChronicles
         {
             if (!mesh || !camera || (cues.Count == 0 && vertices.Count == 0)) return;
             view = camera.forward; right = camera.right; up = camera.up;
+            brightness = 0;
             vertices.Clear(); colors.Clear(); indices.Clear(); uv.Clear();
             for (int i = cues.Count - 1; i >= 0; --i)
             {
@@ -207,6 +221,8 @@ namespace MythicChronicles
                 c.age += dt;
                 cues[i] = c;
             }
+            castLight.enabled = brightness > .01f;
+            castLight.intensity = brightness;
             mesh.Clear();
             if (vertices.Count == 0) return;
             mesh.SetVertices(vertices); mesh.SetColors(colors); mesh.SetUVs(0, uv);
@@ -346,10 +362,288 @@ namespace MythicChronicles
             }
         }
 
+        static float Sat(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+        static float Noise(int i) { return Mathf.Repeat(Mathf.Sin(i*47.127f)*712.43f,1); }
+        void Paint(float hue,float alpha,float saturation=.94f)
+        {
+            tint=Color.HSVToRGB(hue,saturation,1);
+            tint.a=Sat(alpha);
+        }
+
+        void Solar(Cue c,Vector3 foot,float t,float fade,int detail)
+        {
+            Vector3 y=Vector3.up;
+            Vector3 sun=c.start+y*(c.major ? 2.2f+.45f*Mathf.Sin(t*5) : .63f);
+            float r=(c.major ? 1.08f : .42f)*(.28f+.72f*Sat(t*8))*Sat((.69f-t)*5);
+            if(c.release && r>0)
+            {
+                Paint(.056f,.35f*fade);
+                Line(sun-up*r,sun+up*r,2.5f*r,2.5f*r);
+                for(int i=-22;i<=22;i++)
+                {
+                    float d=i/22f;
+                    float span=Mathf.Sqrt(1-d*d);
+                    Vector3 p=sun+up*r*d;
+                    Paint(.034f+.095f*span,.74f);
+                    Line(p-right*r*span,p+right*r*span,.25f*r,.25f*r);
+                }
+                for(int j=0;j<detail*3;j++)
+                {
+                    float a=j*Tau/(detail*3)+t;
+                    Vector3 v=Face(a);
+                    Paint(.043f+.08f*Noise(j),.84f*fade);
+                    Line(sun+v*r*.63f,sun+v*r*(1.15f+Noise(j)*.85f),.12f*r,0);
+                }
+                Paint(.12f,.8f);
+                Arc(sun,right*r,up*r,0,Tau,.085f);
+            }
+            if(t<.55f)
+            {
+                float k=Sat((.55f-t)*4);
+                Vector3 src=c.major?sun:foot+y*3.4f;
+                Paint(.04f,.42f*k);
+                Line(src,foot,.32f,.68f);
+                Paint(.12f,.95f*k,.65f);
+                Line(src,foot,.055f,.16f);
+                Arc(foot,Vector3.right*(.4f+2*t),Vector3.forward*(.4f+2*t),0,Tau,.12f*k);
+            }
+            for(int i=0;i<detail*2;i++)
+            {
+                float u=Mathf.Repeat(t*2.8f+Noise(i),1);
+                Vector3 basePoint=foot+Rad(i*2.4f)*(.26f+.45f*Noise(i+8));
+                Vector3 mid=basePoint+y*(.38f+.6f*u)+right*.12f*Mathf.Sin(t*33+i);
+                Vector3 tip=mid+y*(.32f+u*Noise(i+9))+right*.24f*Mathf.Cos(t*22+i);
+                Paint(.022f,.77f*fade*(1-u));
+                Line(basePoint,mid,.38f,.21f); Line(mid,tip,.21f,0);
+                Paint(.112f,fade*(1-u));
+                Line(basePoint,mid,.16f,0);
+                Line(tip,tip+y*.13f,.043f*fade,0);
+            }
+        }
+
+        void Tide(Cue c,Vector3 foot,float t,float fade,int detail)
+        {
+            Vector3 y=Vector3.up;
+            float rise=Sat(.19f+t*4)*Sat((1-t)*2.1f);
+            if(c.release)
+            {
+                Vector3 p=c.start+right*.78f+y*(rise-.65f);
+                Paint(.49f,fade);
+                Line(p-y*1.32f,p+y*1.04f,.075f,.09f);
+                for(int i=-1;i<=1;i++)
+                {
+                    Vector3 b=p+right*.36f*i;
+                    Line(p-y*.12f,b+y*.15f,.088f,.08f);
+                    Line(b+y*.15f,b+y*(1.05f-.19f*Mathf.Abs(i)),.119f,0);
+                }
+            }
+            int n=detail*3;
+            for(int i=0;i<n;i++)
+            {
+                float a=(float)i/n*Tau;
+                float angle=c.major ? a+t*4 : a*.55f+t*.65f;
+                float height=rise*(1.57f+.47f*Mathf.Sin(a*2+t*9)+.22f*Mathf.Sin(a*5-t*11));
+                Vector3 dir=Rad(angle);
+                Vector3 basePoint=foot+dir*(.91f+.44f*(1-rise));
+                Vector3 face=foot+Rad(angle+.32f)*1.14f+y*height*.73f;
+                Vector3 lip=foot+Rad(angle+.53f)*.86f+y*height;
+                Vector3 curl=lip-dir*.31f-y*.18f;
+                Paint(.56f,.32f*fade);
+                Vector3 nextBase=foot+Rad(angle+Tau/n)*(.91f+.44f*(1-rise));
+                Line(basePoint,nextBase,.35f,.35f);
+                Paint(.621f,.33f*fade);
+                Line(basePoint,face,.47f,.36f);
+                Paint(.527f,.43f*fade);
+                Line(face,lip,.3f,.13f);
+                Paint(.49f,.75f*fade,.53f);
+                Line(lip,curl,.11f,.024f);
+                float u=Mathf.Repeat(t*2.6f+Noise(i),1);
+                Vector3 drop=lip+dir*u*.62f+y*(u*(1-u)*2.7f);
+                Line(drop,drop+y*.09f,.046f*fade,.014f);
+                if(i%3==0) Line(basePoint,face,.045f,0);
+            }
+        }
+
+        void Thunder(Cue c,Vector3 foot,float t,float fade,int detail)
+        {
+            Vector3 y=Vector3.up;
+            float pulse=(.32f+.68f*Sat(1-Mathf.Repeat(t*2,1)*1.6f))*fade;
+            if(c.major)
+            {
+                for(int j=0;j<detail;j++)
+                {
+                    Vector3 cloud=foot+y*(4.9f+.28f*Mathf.Sin(j*3+t*8))+right*(Noise(j+c.salt)-.5f)*2.6f;
+                    Paint(.68f,.13f*pulse);
+                    Line(cloud-right*.62f,cloud+right*.62f,.42f,.59f);
+                }
+            }
+            int seed=(int)Mathf.Floor(t*21)+c.salt;
+            Vector3 last=foot;
+            for(int i=1;i<=detail+4;i++)
+            {
+                float u=(float)i/(detail+4);
+                Vector3 next=foot+y*u*(c.major?5.6f:2.9f)+right*(Noise(seed+i)-.5f)*.79f;
+                if(!c.major) next=Vector3.Lerp(foot,c.start,u)+up*(Noise(seed+i)-.5f)*.58f;
+                Paint(.674f,.42f*pulse);
+                Line(last,next,.39f,.37f);
+                Paint(.535f,pulse,.41f);
+                Line(last,next,.116f,.086f);
+                if(i%3==1)
+                {
+                    Vector3 fork=next+right*(Noise(seed-i)-.5f)*1.45f-y*.36f;
+                    Line(next,fork,.058f,.035f);
+                    Line(fork,fork+Rad(i)*.49f-y*.41f,.035f,0);
+                }
+                last=next;
+            }
+            for(int i=0;i<detail;i++)
+            {
+                Vector3 v=Rad(i*2.4f);
+                Vector3 joint=foot+v*.52f+Rad(i+seed)*.17f;
+                Paint(.59f,fade*(.45f+pulse));
+                Line(foot,joint,.097f,.04f); Line(joint,foot+v*(1+t),.048f,0);
+                Vector3 fleck=foot+v*t*1.6f+y*(t*(1-t)*Noise(i)*6);
+                Line(fleck,fleck+y*.18f,.048f,0);
+            }
+        }
+
+        void Judgement(Cue c,Vector3 foot,float t,float fade,int detail)
+        {
+            Vector3 y=Vector3.up;
+            float open=Sat(.16f+t*5)*Sat((1-t)*3);
+            if(!c.major)
+            {
+                for(int j=0;j<6;j++)
+                {
+                    Vector3 a=foot+Rad(j*Tau/6+t)*.8f;
+                    Vector3 b=foot+Rad((j+1)*Tau/6+t)*.8f;
+                    Paint(.475f,.48f*fade);
+                    Line(a,a+y*open*1.56f,.58f,.4f);
+                    Paint(.117f,fade);
+                    Line(a+y*open*1.56f,b+y*open*1.56f,.052f,.052f);
+                    Line(a+y*open*1.56f,foot+y*open*2.05f,.04f,.04f);
+                }
+                return;
+            }
+            Vector3 gate=c.start+y*1.06f;
+            if(c.release && c.major)
+            {
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    Vector3 edge=gate+right*sign*open*1.25f;
+                    Paint(.749f,.74f*fade);
+                    Line(edge-y*1.9f,edge+y*1.42f,.43f,.32f);
+                    Paint(.108f,fade);
+                    Line(edge-y*1.9f,edge+y*1.42f,.088f,.081f);
+                    Line(edge+y*1.42f,gate+y*2.02f,.11f,.065f);
+                    Line(gate+right*.12f*sign,gate+right*.68f*sign+y*.21f,.13f,0);
+                }
+            }
+            for(int sign=-1;sign<=1;sign+=2)
+            {
+                Vector3 anchor=c.major?gate+right*sign:foot+right*sign*.81f;
+                Vector3 end=foot+y*(.44f+open*.67f)+Rad(t*7)*sign*.53f;
+                Vector3 last=anchor;
+                for(int i=1;i<=detail+4;i++)
+                {
+                    float u=(float)i/(detail+4);
+                    Vector3 p=Vector3.Lerp(anchor,end,u)+y*Mathf.Sin(u*Mathf.PI)*(.62f-open)*sign;
+                    Paint(i%2==0?.116f:.76f,fade);
+                    Vector3 side=up*(i%2==0?.067f:.028f);
+                    Line(last,p+side,.048f,.037f);Line(last,p-side,.043f,.03f);
+                    last=p;
+                }
+            }
+            for(int i=0;i<detail;i++)
+            {
+                float u=Mathf.Repeat(1.25f*t+Noise(i),1);
+                Vector3 v=Rad(i*2.4f+t*5);
+                Vector3 soul=foot+v*(1-u)+y*u*2.35f;
+                Paint(c.major?.766f:.49f,fade*(1-u));
+                Line(soul,soul-y*.58f-v*.2f,.18f,0);
+            }
+        }
+
+        void Grace(Cue c,Vector3 foot,float t,float fade,int detail)
+        {
+            Vector3 y=Vector3.up;
+            float lift=Sat(t*5+.12f)*Sat((1-t)*2.2f);
+            if(!c.major)
+            {
+                Vector3 previous=c.start;
+                for(int j=1;j<=24;j++)
+                {
+                    float u=j/24f;
+                    Vector3 next=Vector3.Lerp(c.start,foot+y,u)+y*Mathf.Sin(u*Mathf.PI)*1.4f;
+                    Paint(.43f,fade*(.3f+.68f*Sat(1-Mathf.Abs(t-u)*5)));
+                    Line(previous,next,.105f,.105f);
+                    previous=next;
+                }
+            }
+            if(c.major && c.release)
+            {
+                for(int sign=-1;sign<=1;sign+=2)
+                for(int j=0;j<detail*2;j++)
+                {
+                    float u=(float)j/(detail*2);
+                    Vector3 basePoint=c.start+y*.47f;
+                    Vector3 bone=basePoint+right*sign*(.46f+lift*.92f)+y*(.92f*lift+u*.92f);
+                    Vector3 tip=bone+right*sign*(.45f+u*1.42f)*lift+y*(u*2-1.38f+.4f*Mathf.Sin(t*9));
+                    Paint(.117f,.57f*fade);
+                    Line(basePoint,bone,.038f,.09f);
+                    Paint(.46f,.58f*fade);
+                    Vector3 elbow=Vector3.Lerp(bone,tip,.51f)+y*.17f;
+                    Line(bone,elbow,.19f,.16f);
+                    Line(elbow,tip,.16f,0);
+                    Paint(.127f,fade);
+                    Line(bone,elbow,.052f,.047f);
+                    Line(elbow,tip,.047f,0);
+                    float fall=Mathf.Repeat(t*1.42f+Noise(j),1);
+                    Vector3 plume=tip-y*fall*1.91f+right*.23f*Mathf.Sin(fall*6+j);
+                    Line(plume,plume+right*sign*.15f+y*.23f,.071f*(1-fall),0);
+                }
+            }
+            for(int i=0;i<detail;i++)
+            {
+                float u=Mathf.Repeat(Noise(i)+t*1.38f,1);
+                Vector3 v=Rad(i*2.4f+t*3);
+                Vector3 p=foot+y*u*2.35f+v*(.78f-.38f*u);
+                Paint(.43f,fade*(1-u));
+                Line(p,p-y*.45f-v*.26f,.136f,0);
+                Paint(.135f,fade);
+                Line(p-right*.094f,p+right*.094f,.026f,.026f);
+                Line(p-y*.17f,p+y*.17f,.045f,.03f);
+            }
+        }
+
+        void Myth(Cue c,Vector3 floor,float t)
+        {
+            float fade=Sat((1-t)*2.35f);
+            int detail=cues.Count>16?4:cues.Count>8?7:12;
+            if(!c.major) detail=detail*2/3+1;
+            float intensity=(c.major?2.35f:1.1f)*fade*(.37f+.63f*Sat(1-Mathf.Abs(t-.24f)*3));
+            if(c.release && intensity>brightness)
+            {
+                brightness=intensity;
+                castLight.transform.position=c.start+Vector3.up;
+                float hue=c.hero=="ra"?.075f:c.hero=="poseidon"?.55f:c.hero=="zeus"?.65f:c.hero=="anubis"?.76f:.43f;
+                castLight.color=Color.HSVToRGB(hue,.77f,1);
+            }
+            switch(c.hero)
+            {
+                case "ra": Solar(c,floor,t,fade,detail); break;
+                case "poseidon": Tide(c,floor,t,fade,detail); break;
+                case "zeus": Thunder(c,floor,t,fade,detail); break;
+                case "anubis": Judgement(c,floor,t,fade,detail); break;
+                case "isis": Grace(c,floor,t,fade,detail); break;
+            }
+        }
+
         void Draw(Cue c, float t)
         {
             float s=c.size, q=1-(1-t)*(1-t), spin=c.phase+q*4;
             Vector3 Y=Vector3.up, floor=(c.follow ? c.follow.position : c.point)+Y*.09f;
+            if (c.hero != null) { Myth(c,floor,t); return; }
             Vector3 p=floor+Y*.84f;
             tint=c.color;
             tint.a=(1-t*t)*.73f;
