@@ -80,6 +80,7 @@ namespace MythicChronicles
             stage = chosen; finished = onFinished;
             if (ComicMode)
             {
+                battlefield = Resources.Load<Texture2D>("Chronicles/MoonCourt");
                 sheet = Resources.Load<Texture2D>("Chronicles/ComicSolar");
                 var canvasCamera = new GameObject("Comic backdrop");
                 canvasCamera.transform.SetParent(transform, false);
@@ -791,8 +792,6 @@ namespace MythicChronicles
             {
                 focus = actor;
                 focusUntil = elapsed + (ultimate ? 1.45f : .72f);
-                HeroKit cast = actor.boss ? null : HeroAbilityCatalog.For(actor.hero.id);
-                caption = actor.boss || cast == null ? effect.ToString() : (ultimate ? cast.ultimateName : cast.skillName);
             }
             bool firstRecipient = true;
             Combatant Mark(Combatant recipient, int beat = 0)
@@ -940,9 +939,9 @@ namespace MythicChronicles
 
         // Select before Initialize. Simulation still uses the original world positions.
         public bool ComicMode { get; set; } = true;
-        private Texture2D sheet;
+        private Texture2D sheet, battlefield;
         private Combatant focus;
-        private string caption;
+        
         private float focusUntil;
         private GUIStyle comicLabel;
 
@@ -992,10 +991,10 @@ namespace MythicChronicles
             GUI.Label(r,value,comicLabel);
         }
 
-        private void Art(Combatant u, Rect r, bool wide)
+        private void Art(Combatant u, Rect r)
         {
             Rect src = Crop(u.hero.id);
-            if (wide && u.hero.id == "ra") src = new Rect(0,641,862,390);
+
             if (sheet != null && src.width > 0 && (string.IsNullOrEmpty(u.skin) || u.skin == "default"))
             {
                 float w = Mathf.Min(src.width,src.height*r.width/r.height);
@@ -1006,7 +1005,7 @@ namespace MythicChronicles
             else if (ChroniclesHeroPortrait.HasIdentity(u.hero.id))
             {
                 GUI.BeginGroup(r);
-                float w = wide ? r.height : r.width;
+                float w = r.width;
                 ChroniclesHeroPortrait.DrawSkin(u.hero.id,u.skin,
                     new Rect((r.width-w)*.5f,-w*.12f,w,w*1.5f),false);
                 GUI.EndGroup();
@@ -1041,15 +1040,15 @@ namespace MythicChronicles
             if (!active) foreach (var u in units)
                 if (u.side == 0 && u.Alive && (!lead.Alive || u.energy > lead.energy)) lead = u;
             Color hue = ElementInk(lead);
-            Art(lead,new Rect(8,376,524,205),true);
-            Ink(new Rect(8,544,524,37),new Color(0,0,0,.76f));
-            Letter(new Rect(10,544,520,35),active ? lead.hero.name+"   /   "+caption : lead.hero.name,19,hue);
+            if (battlefield != null)
+                GUI.DrawTexture(new Rect(8,376,524,205), battlefield, ScaleMode.ScaleAndCrop);
+            if (active) Ink(new Rect(8,376,524,205),new Color(0,0,0,.18f));
             foreach (var u in units)
             {
                 Rect r = u.card;
                 if (lead == u) Ink(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),hue);
                 Ink(r,new Color(.13f,.09f,.21f));
-                Art(u,r,false);
+                Art(u,r);
                 if (!u.Alive) Ink(r,new Color(0,0,0,.8f));
                 else if (u.flash > elapsed) Ink(r,new Color(1,.65f,.3f,.35f));
                 Ink(new Rect(r.x,r.y+79,r.width,38),new Color(0,0,0,.75f));
