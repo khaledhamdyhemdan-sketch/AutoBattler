@@ -11,6 +11,11 @@ namespace MythicChronicles
         private sealed class Combatant
         {
             public HeroDefinition hero;
+            public Rect card;
+            public string skin;
+            public Combatant source;
+            public float until;
+            public int lines;
             public GameObject model;
             public HeroVisualDriver visual;
             public int side, level;
@@ -26,6 +31,7 @@ namespace MythicChronicles
         }
         private sealed class FloatingText
         {
+            public Combatant owner;
             public string text;
             public Vector3 world;
             public float remaining;
@@ -72,7 +78,18 @@ namespace MythicChronicles
             raidDamage = 0f;
             if (chosen == null || squad == null || squad.Count != 5) throw new ArgumentException("Battle requires stage and five heroes.");
             stage = chosen; finished = onFinished;
-            BuildArena();
+            if (ComicMode)
+            {
+                sheet = Resources.Load<Texture2D>("Chronicles/ComicSolar");
+                var canvasCamera = new GameObject("Comic backdrop");
+                canvasCamera.transform.SetParent(transform, false);
+                cam = canvasCamera.AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(.04f,.025f,.09f);
+                cam.cullingMask = 0;
+                if (FindFirstObjectByType<AudioListener>() == null) canvasCamera.AddComponent<AudioListener>();
+            }
+            else BuildArena();
             for (int i = 0; i < 5; i++)
             {
                 HeroDefinition hero = WorldsCatalog.FindHero(squad[i].id);
@@ -339,6 +356,17 @@ namespace MythicChronicles
                 arrivalPosition = destination + new Vector3(0f, 0f, side == 0 ? -5f : 5f)
             };
             unit.hp = unit.maxHp;
+            if (ComicMode)
+            {
+                unit.card = Card(side, slot);
+                unit.skin = side == 0 ? skin : "default";
+                unit.model = new GameObject(hero.id);
+                unit.model.transform.SetParent(transform, false);
+                unit.model.transform.position = unit.arrivalPosition;
+                unit.displayScale = Vector3.one;
+                units.Add(unit);
+                return;
+            }
             unit.visual = HeroVisualDriver.Spawn(hero, skin, transform,
                 side == 0 ? OriginMaterial(hero.origin) : redMaterial);
             unit.model = unit.visual.gameObject;
@@ -356,7 +384,7 @@ namespace MythicChronicles
                 Collider emblemCollider = emblem.GetComponent<Collider>();
                 if (emblemCollider != null) Destroy(emblemCollider);
             }
-            unit.visual.Play(HeroAnimation.Entrance);
+            unit.visual?.Play(HeroAnimation.Entrance);
             unit.visual.EntranceFX(hero.id);
             units.Add(unit);
         }
@@ -415,7 +443,7 @@ namespace MythicChronicles
                 if (direction.magnitude > range)
                 {
                     float moveSpeed = f.frozen > 0f ? 1.0f : 2.1f;
-                    f.visual.Play(HeroAnimation.Run);
+                    f.visual?.Play(HeroAnimation.Run);
                     f.model.transform.position += direction.normalized *
                         Mathf.Min(moveSpeed * dt, direction.magnitude - range);
                     f.model.transform.LookAt(new Vector3(target.model.transform.position.x,
@@ -423,7 +451,7 @@ namespace MythicChronicles
                 }
                 else if (f.attackCd <= 0f)
                 {
-                    f.visual.Play(HeroAnimation.Attack);
+                    f.visual?.Play(HeroAnimation.Attack);
                     Hit(f, target, f.attack);
                     float baseCooldown = f.hero.role == CombatRole.Assassin ? .85f : 1.25f;
                     if (f.frozen > 0f) baseCooldown *= 1.45f;
@@ -433,7 +461,7 @@ namespace MythicChronicles
                     f.energy = Mathf.Min(100f, f.energy + (kit != null &&
                         kit.passive == HeroPassive.Enchantress ? 23f : 17f));
                 }
-                else f.visual.Play(HeroAnimation.Idle);
+                else f.visual?.Play(HeroAnimation.Idle);
             }
 
             for (int i = popups.Count - 1; i >= 0; i--)
@@ -456,7 +484,7 @@ namespace MythicChronicles
                 bool won = playerAlive && (!enemyAlive || left > right);
                 foreach (Combatant unit in units)
                     if (unit.Alive && unit.side == (won ? 0 : 1))
-                        unit.visual.Play(HeroAnimation.Victory);
+                        unit.visual?.Play(HeroAnimation.Victory);
                 if (finished != null) finished(won);
             }
         }
@@ -538,7 +566,7 @@ namespace MythicChronicles
                     Floating("UNWRITTEN FATE", boss, Color.magenta);
                     break;
             }
-            boss.visual.Play(HeroAnimation.Ultimate);
+            boss.visual?.Play(HeroAnimation.Ultimate);
         }
 
         private Combatant FindTarget(Combatant actor)
@@ -580,7 +608,7 @@ namespace MythicChronicles
         private void Floating(string message, Combatant target, Color color)
         {
             if (popups.Count >= 22) popups.RemoveAt(0);
-            popups.Add(new FloatingText { text = message, color = color, remaining = .9f,
+            popups.Add(new FloatingText { owner = target, text = message, color = color, remaining = .9f,
                 world = target.model.transform.position + Vector3.up * 1.6f });
         }
 
@@ -640,7 +668,8 @@ namespace MythicChronicles
             if (attacker != null)
                 raw *= HeroElements.DamageMultiplier(attacker.hero.element,
                     defender.hero.element);
-            defender.visual.Play(HeroAnimation.Hit);
+            defender.flash = elapsed + .13f;
+            defender.visual?.Play(HeroAnimation.Hit);
             float damage = raw * 100f / (100f + defender.armor);
             if (defender.hero.role == CombatRole.Tank) damage *= .84f;
             if (defender.cursed > 0f) damage *= 1.2f;
@@ -686,8 +715,8 @@ namespace MythicChronicles
                     return;
                 }
             }
-            defender.visual.Play(HeroAnimation.Death);
-            if (defender.visual.IsPlaceholder) defender.model.SetActive(false);
+            defender.visual?.Play(HeroAnimation.Death);
+            if (defender.visual != null && defender.visual.IsPlaceholder) defender.model.SetActive(false);
             foreach (Combatant unit in units)
             {
                 if (!unit.Alive || unit.side == defender.side) continue;
@@ -739,7 +768,7 @@ namespace MythicChronicles
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
             FaceCast(actor, target);
-            actor.visual.Play(HeroAnimation.Skill);
+            actor.visual?.Play(HeroAnimation.Skill);
             CastEffect(actor, target, kit.skill, kit.skillPower * actor.skillFactor, false);
             Floating(kit.skillName, actor, Color.yellow);
         }
@@ -749,7 +778,7 @@ namespace MythicChronicles
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
             FaceCast(actor, target);
-            actor.visual.Play(HeroAnimation.Ultimate);
+            actor.visual?.Play(HeroAnimation.Ultimate);
             if (ChroniclesAudioDirector.Instance != null)
                 ChroniclesAudioDirector.Instance.HeroUltimate(actor.hero.id);
             CastEffect(actor, target, kit.ultimate, kit.ultimatePower * actor.ultimateFactor, true);
@@ -758,9 +787,21 @@ namespace MythicChronicles
 
         private void CastEffect(Combatant actor, Combatant target, AbilityEffect effect, float power, bool ultimate)
         {
+            if (ComicMode && (ultimate || elapsed >= focusUntil))
+            {
+                focus = actor;
+                focusUntil = elapsed + (ultimate ? 1.45f : .72f);
+                HeroKit cast = actor.boss ? null : HeroAbilityCatalog.For(actor.hero.id);
+                caption = actor.boss || cast == null ? effect.ToString() : (ultimate ? cast.ultimateName : cast.skillName);
+            }
             bool firstRecipient = true;
             Combatant Mark(Combatant recipient, int beat = 0)
             {
+                if (ComicMode && recipient != null)
+                {
+                    recipient.source = actor;
+                    recipient.until = elapsed + .55f;
+                }
                 if (recipient != null && recipient.model && actor.model && ribbons != null)
                     ribbons.Emit(actor.hero.id, actor.hero.element.ToString(), effect, ultimate,
                         actor.model.transform, recipient.model.transform, beat, firstRecipient, actor.visual.CastOrigin);
@@ -897,8 +938,162 @@ namespace MythicChronicles
             }
         }
 
+        // Select before Initialize. Simulation still uses the original world positions.
+        public bool ComicMode { get; set; } = true;
+        private Texture2D sheet;
+        private Combatant focus;
+        private string caption;
+        private float focusUntil;
+        private GUIStyle comicLabel;
+
+        private static Rect Card(int side, int slot)
+        {
+            bool front = slot < 2;
+            float width = front ? 258 : 171;
+            int col = front ? slot : slot - 2;
+            float y = side == 1 ? (front ? 254 : 133) : (front ? 586 : 708);
+            return new Rect(10 + col * (width + 4), y, width, 117);
+        }
+
+        private static Rect Crop(string id)
+        {
+            switch (id)
+            {
+                case "medusa": return new Rect(8,89,238,216);
+                case "hades": return new Rect(326,82,230,222);
+                case "apep": return new Rect(635,78,225,225);
+                case "set": return new Rect(36,380,352,166);
+                case "hel": return new Rect(480,361,370,182);
+                case "ra": return new Rect(90,1341,306,195);
+                case "poseidon": return new Rect(508,1330,350,206);
+                case "zeus": return new Rect(10,1600,228,180);
+                case "anubis": return new Rect(329,1590,207,190);
+                case "isis": return new Rect(645,1582,214,196);
+                default: return new Rect();
+            }
+        }
+
+        private static void Ink(Rect r, Color color)
+        {
+            GUI.color = color;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        private void Letter(Rect r, string value, int size, Color color)
+        {
+            if (comicLabel == null)
+                comicLabel = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter,
+                    fontStyle = FontStyle.Bold, clipping = TextClipping.Clip, wordWrap = false };
+            comicLabel.fontSize = size;
+            comicLabel.normal.textColor = Color.black;
+            GUI.Label(new Rect(r.x+1,r.y+2,r.width,r.height),value,comicLabel);
+            comicLabel.normal.textColor = color;
+            GUI.Label(r,value,comicLabel);
+        }
+
+        private void Art(Combatant u, Rect r, bool wide)
+        {
+            Rect src = Crop(u.hero.id);
+            if (wide && u.hero.id == "ra") src = new Rect(0,641,862,390);
+            if (sheet != null && src.width > 0 && (string.IsNullOrEmpty(u.skin) || u.skin == "default"))
+            {
+                float w = Mathf.Min(src.width,src.height*r.width/r.height);
+                float h = Mathf.Min(src.height,src.width*r.height/r.width);
+                GUI.DrawTextureWithTexCoords(r,sheet,new Rect((src.center.x-w*.5f)/862f,
+                    1f-(src.center.y+h*.5f)/1825f,w/862f,h/1825f));
+            }
+            else if (ChroniclesHeroPortrait.HasIdentity(u.hero.id))
+            {
+                GUI.BeginGroup(r);
+                float w = wide ? r.height : r.width;
+                ChroniclesHeroPortrait.DrawSkin(u.hero.id,u.skin,
+                    new Rect((r.width-w)*.5f,-w*.12f,w,w*1.5f),false);
+                GUI.EndGroup();
+            }
+            else Letter(r,u.hero.name,16,Color.yellow);
+        }
+
+        private static Color ElementInk(Combatant u)
+        {
+            if (u.hero.id == "ra") return new Color(1,.68f,.12f);
+            if (u.hero.id == "poseidon") return Color.cyan;
+            switch (u.hero.element.ToString())
+            {
+                case "Fire": return new Color(1,.32f,.09f);
+                case "Water": return Color.cyan;
+                case "Light": return Color.yellow;
+                case "Darkness": return new Color(.8f,.46f,1);
+                case "Nature": return new Color(.46f,1,.42f);
+                default: return new Color(.32f,1,.82f);
+            }
+        }
+
+        private void DrawComic()
+        {
+            if (units.Count == 0 || Event.current.type != EventType.Repaint) return;
+            Color old = GUI.color;
+            GUI.color = Color.white;
+            Color black = new Color(.04f,.025f,.09f);
+            Ink(new Rect(0,129,540,702),black);
+            bool active = focus != null && elapsed < focusUntil;
+            Combatant lead = active ? focus : units[0];
+            if (!active) foreach (var u in units)
+                if (u.side == 0 && u.Alive && (!lead.Alive || u.energy > lead.energy)) lead = u;
+            Color hue = ElementInk(lead);
+            Art(lead,new Rect(8,376,524,205),true);
+            Ink(new Rect(8,544,524,37),new Color(0,0,0,.76f));
+            Letter(new Rect(10,544,520,35),active ? lead.hero.name+"   /   "+caption : lead.hero.name,19,hue);
+            foreach (var u in units)
+            {
+                Rect r = u.card;
+                if (lead == u) Ink(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),hue);
+                Ink(r,new Color(.13f,.09f,.21f));
+                Art(u,r,false);
+                if (!u.Alive) Ink(r,new Color(0,0,0,.8f));
+                else if (u.flash > elapsed) Ink(r,new Color(1,.65f,.3f,.35f));
+                Ink(new Rect(r.x,r.y+79,r.width,38),new Color(0,0,0,.75f));
+                string status = !u.Alive ? "KO" : u.frozen>0 ? "FROST" : u.stunned>0 ? "STUN" :
+                    u.burn>0 ? "BURN" : u.shield>0 ? "WARD" : u.cursed>0 ? "CURSE" : "";
+                Letter(new Rect(r.x,r.y+78,r.width,23),u.hero.name+" "+status,13,Color.white);
+                Ink(new Rect(r.x+4,r.y+101,(r.width-8)*Mathf.Clamp01(u.hp/u.maxHp),7),
+                    u.side==1 ? new Color(1,.15f,.24f) : new Color(.25f,.96f,.39f));
+                Ink(new Rect(r.x+4,r.y+110,(r.width-8)*Mathf.Clamp01(u.energy/100f),4),Color.yellow);
+                if (u.source != null && u.until>elapsed)
+                {
+                    float t = Mathf.Clamp01(1-(u.until-elapsed)/.55f);
+                    Vector2 p = u.source.card.center, q = r.center;
+                    Color tint = ElementInk(u.source);
+                    for (int j=0;j<16;j++)
+                    {
+                        float v = Mathf.Clamp01(t*1.6f-j*.025f);
+                        Vector2 pos = Vector2.Lerp(p,q,v);
+                        float wave = Mathf.Sin(v*Mathf.PI);
+                        string id = u.source.hero.id;
+                        pos.x += wave*(id=="zeus" ? (j%2==0 ? 19 : -19) :
+                            id=="poseidon" ? 44*Mathf.Sin(v*12) : 55);
+                        float d = (16-j)*(id=="ra" ? 1.45f : .85f);
+                        tint.a = (1-t)*(1-j/17f);
+                        Ink(new Rect(pos.x-d*.5f,pos.y-d*.5f,d,d),tint);
+                    }
+                }
+            }
+            foreach (var u in units) u.lines = 0;
+            for (int i=popups.Count-1;i>=0;i--)
+            {
+                var msg=popups[i];
+                var u=msg.owner;
+                if (u==null || u.lines>=2) continue;
+                Rect r=u.card;
+                Letter(new Rect(r.x,r.y+15+23*u.lines++ + 18*msg.remaining,r.width,26),
+                    msg.text,msg.text.Length>10 ? 12 : 18,msg.color);
+            }
+            GUI.color = old;
+        }
+
         public void DrawWorldLabels(float uiScale)
         {
+            if (ComicMode) { DrawComic(); return; }
             if (cam == null || introTime > 0) return;
             foreach (var unit in units)
             {
@@ -936,3 +1131,4 @@ namespace MythicChronicles
         }
     }
 }
+
