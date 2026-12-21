@@ -23,7 +23,7 @@ namespace MythicChronicles
             public int turnsSinceSkill;
             public ActionKind pending;
             public Combatant locked;
-            public float windup;
+            public float windup, castLength;
             public bool requested;
             public Combatant forcedTarget;
             public bool boss;
@@ -125,12 +125,14 @@ namespace MythicChronicles
                     if (probe.monoPantheon)
                     {
                         playerPantheon = probe.pantheonOrigin;
-                        if (!towerOrigin.HasValue) arenaOrigin = probe.pantheonOrigin;
+                        if (!LiveArena && !towerOrigin.HasValue) arenaOrigin = probe.pantheonOrigin;
                         bannerText = "PANTHEON UNITY • " +
                             probe.pantheonOrigin.ToString().ToUpperInvariant();
                     }
                 }
             }
+            if (LiveArena && arenaOrigin == Origin.EastAsia)
+                arenaOrigin = stage.encounter <= 5 ? Origin.Japan : Origin.China;
             BuildArena();
             for (int i = 0; i < squad.Count; i++)
             {
@@ -392,18 +394,34 @@ namespace MythicChronicles
             if (hit != null) Destroy(hit);
         }
 
+        public static Color RealmAccent(Origin origin)
+        {
+            switch (origin)
+            {
+                case Origin.Egypt: return new Color(1f, .72f, .31f);
+                case Origin.Greece: return new Color(.37f, .92f, .94f);
+                case Origin.Norse: return new Color(.45f, .71f, 1f);
+                case Origin.Japan: return new Color(1f, .56f, .71f);
+                case Origin.China: return new Color(.41f, .93f, .67f);
+                case Origin.Folklore: return new Color(.81f, .59f, 1f);
+                case Origin.History: return new Color(1f, .86f, .64f);
+                default: return new Color(.7f, .76f, 1f);
+            }
+        }
+
         private void BuildArena()
         {
-            goldMaterial = CreateMaterial(new Color(.92f, .66f, .20f));
+            Color accent = RealmAccent(arenaOrigin);
+            goldMaterial = CreateMaterial(LiveArena ? accent : new Color(.92f, .66f, .20f));
             // Warm dusk floor that blends into the battlefield backdrop instead
             // of a flat navy slab.
-            groundMaterial = CreateMaterial(new Color(.30f, .23f, .27f));
+            groundMaterial = CreateMaterial(LiveArena ? Color.Lerp(new Color(.14f,.15f,.22f), accent, .32f) : new Color(.30f, .23f, .27f));
             if (groundMaterial != null)
                 groundMaterial.mainTexture = ArenaFloorTexture();
             redMaterial = CreateMaterial(new Color(.69f, .17f, .30f));
             // Carved sandstone columns: shaft + darker base and capital, so the
             // arena frame reads as ruins, not bare capsules.
-            sandstoneMaterial = CreateMaterial(new Color(.58f, .44f, .30f));
+            sandstoneMaterial = CreateMaterial(LiveArena ? Color.Lerp(Color.gray, accent, .45f) : new Color(.58f, .44f, .30f));
             sandstoneDarkMaterial = CreateMaterial(new Color(.40f, .30f, .21f));
             if (!PanelLayout)
             {
@@ -450,6 +468,7 @@ namespace MythicChronicles
             // Authored battlefield backdrop behind the 3D arena (falls back to
             // the solid camera clear color when the art is missing).
             Texture2D battlefield = ChroniclesStageArt.Background(arenaOrigin);
+            if (battlefield == null && LiveArena) battlefield = ChroniclesStageArt.Background(WorldsCatalog.Chapters[stage.chapter - 1].origin);
             if (battlefield != null)
             {
                 GameObject backdrop = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -1256,6 +1275,14 @@ namespace MythicChronicles
                 {
                     float lane = ((f.slot % 3) - 1) * .65f;
                     Vector3 stop = enemy + new Vector3(pos.x < enemy.x ? -1.15f : 1.15f, 0f, lane);
+                    foreach (Combatant ally in units)
+                    {
+                        if (ally == f || !ally.Alive || ally.side != f.side) continue;
+                        Vector3 delta = pos - ally.model.transform.position;
+                        if (delta.sqrMagnitude < 1.1f)
+                            stop.z += f.slot < ally.slot ? -.85f : .85f;
+                    }
+                    stop.z = Mathf.Clamp(stop.z, -3.5f, 3.5f);
                     f.model.transform.position = Vector3.MoveTowards(pos, stop,
                         (f.hero.role == CombatRole.Assassin ? 6f : 3.6f) * dt * tempo);
                     f.visual.Play(HeroAnimation.Run);
@@ -1269,10 +1296,41 @@ namespace MythicChronicles
                 f.locked = target;
                 f.windup = ult ? .42f : f.pending == ActionKind.Skill ? .32f :
                     melee ? .21f : .18f + Vector3.Distance(pos, enemy) / 24f;
-                if (ult) cinematicLock = 1.9f;
+                f.castLength = f.windup;
+                if (ult) cinematicLock = 1.9f * Mathf.Max(1f, Speed);
                 f.visual.Play(ult ? HeroAnimation.Ultimate :
                     f.pending == ActionKind.Skill ? HeroAnimation.Skill : HeroAnimation.Attack);
             }
+        }
+
+        // Use the same simulation clock as the hit so pause and speed affect both.
+        private void DrawWindups(float scale)
+        {
+            if (cam == null || Event.current.type != EventType.Repaint) return;
+            Color old = GUI.color;
+            foreach (Combatant f in units)
+            {
+                if (!f.Alive || f.pending == ActionKind.None || f.locked == null ||
+                    !f.locked.Alive || f.castLength <= 0f) continue;
+                float t = Mathf.Clamp01(1f - f.windup / f.castLength);
+                bool bolt = !IsMelee(f) && f.pending == ActionKind.Basic;
+                Vector3 from = f.model.transform.position + Vector3.up * .7f;
+                Vector3 to = f.locked.model.transform.position + Vector3.up * .55f;
+                Color color = HeroSkillEffects.ColorFor(f.hero.element);
+                int count = bolt ? 7 : 1;
+                for (int i = count - 1; i >= 0; i--)
+                {
+                    float u = Mathf.Max(0f, t - i * .045f);
+                    Vector3 p = bolt ? Vector3.Lerp(from, to, u) + Vector3.up * (.45f * Mathf.Sin(u * Mathf.PI)) : from;
+                    Vector3 q = cam.WorldToScreenPoint(p);
+                    if (q.z <= 0f) continue;
+                    float size = bolt ? 24f - i * 3f : (f.pending == ActionKind.Ultimate ? 78f : 30f) * t;
+                    GUI.color = Color.Lerp(color, Color.white, .25f);
+                    GUI.DrawTexture(new Rect(q.x / scale - size * .5f,
+                        (Screen.height - q.y) / scale - size * .5f, size, size), HeroSkillEffects.SharedGlow());
+                }
+            }
+            GUI.color = old;
         }
 
         // Screen-space controls stay inside the device safe area.
@@ -1286,13 +1344,18 @@ namespace MythicChronicles
                 Rect safe = Screen.safeArea;
                 float s = Mathf.Max(.01f, Mathf.Min(safe.width / 960f, safe.height / 540f));
                 GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+                DrawWindups(s);
                 DrawWorldLabels(s);
                 float left = safe.xMin / s + 10f;
                 float top = (Screen.height - safe.yMax) / s + 8f;
                 float right = safe.xMax / s - 10f;
                 float bottom = (Screen.height - safe.yMin) / s - 8f;
                 GUIStyle button = new GUIStyle(GUI.skin.button) { fontSize = 16, fontStyle = FontStyle.Bold };
-                GUI.Box(new Rect(left, top, 170f, 42f), "5v5   /   " + Mathf.CeilToInt(SecondsLeft) + "s", button);
+                GUI.color = RealmAccent(arenaOrigin);
+                GUI.DrawTexture(new Rect(left, top + 42f, 170f, 3f), Texture2D.whiteTexture);
+                GUI.Label(new Rect(left + 184f, top, 300f, 42f), WorldsCatalog.Chapters[stage.chapter - 1].title + " / " + arenaOrigin, button);
+                GUI.color = Color.white;
+                GUI.Box(new Rect(left, top, 170f, 42f), "5v5    " + (Mathf.CeilToInt(SecondsLeft) / 60).ToString("00") + ":" + (Mathf.CeilToInt(SecondsLeft) % 60).ToString("00"), button);
                 if (GUI.Button(new Rect(right - 342f, top, 90f, 42f), Paused ? "Resume" : "Pause", button))
                     Paused = !Paused;
                 if (GUI.Button(new Rect(right - 246f, top, 64f, 42f), Speed + "x", button))
@@ -1303,11 +1366,11 @@ namespace MythicChronicles
                 foreach (Combatant f in units)
                 {
                     if (f.side != 0) continue;
-                    float x = Screen.width / (2f * s) - 193f + 78f * f.slot;
+                    float x = safe.center.x / s - 190f + 78f * f.slot;
                     float y = bottom - 79f;
                     Rect icon = new Rect(x, y, 68f, 66f);
                     GUI.color = !f.Alive ? Color.gray : f.requested ? Color.cyan :
-                        f.energy >= 100f ? new Color(1f, .78f, .25f) : Color.white;
+                        f.energy >= 100f ? new Color(1f, .78f, .25f) : RealmAccent(arenaOrigin);
                     GUI.DrawTexture(icon, Texture2D.whiteTexture);
                     Texture2D art = ChroniclesPortraitAssets.Static(f.hero.id);
                     if (art != null) GUI.DrawTexture(new Rect(x+3f,y+3f,62f,60f), art, ScaleMode.ScaleAndCrop);
@@ -1422,6 +1485,12 @@ namespace MythicChronicles
                 float dist = (actor.model.transform.position - unit.model.transform.position).sqrMagnitude;
                 if (actor.hero.role == CombatRole.Assassin)
                     dist += 20f * unit.hp / unit.maxHp;
+                if (LiveArena)
+                {
+                    if (actor.hero.role == CombatRole.Assassin && unit.slot >= 3) dist -= 85f;
+                    else if (unit.slot < 3) dist -= 3f;
+                    dist += Mathf.Abs(actor.slot % 3 - unit.slot % 3) * 1.8f;
+                }
                 if (dist < best) { best = dist; nearest = unit; }
             }
             return nearest;
@@ -1448,16 +1517,18 @@ namespace MythicChronicles
 
         private void Floating(string message, Combatant target, Color color, bool big = false)
         {
-            if (popups.Count >= 22) popups.RemoveAt(0);
+            if (popups.Count >= (LiveArena ? 12 : 22)) popups.RemoveAt(0);
             // Stack simultaneous popups on one card so hits never print over each other.
             int stack = 0;
-            if (PanelLayout)
+            Vector3 labelOrigin = LiveArena ? target.model.transform.position : target.panelAnchor;
+            if (PanelLayout || LiveArena)
                 for (int pi = 0; pi < popups.Count; pi++)
                     if (popups[pi].remaining > .35f &&
-                        (popups[pi].anchor - target.panelAnchor).sqrMagnitude < .0001f) stack++;
+                        (popups[pi].anchor - labelOrigin).sqrMagnitude < (LiveArena ? 1.1f : .0001f)) stack++;
+            if (LiveArena && stack >= 2 && !big) return;
             popups.Add(new FloatingText { text = message, color = color, big = big, remaining = .9f,
-                anchor = PanelLayout ? target.panelAnchor : Vector3.zero,
-                world = PanelLayout ? target.panelAnchor + new Vector3(0f, target.panelCardSize * (.1f - .16f * Mathf.Min(stack, 2)), -.5f) : target.model.transform.position + Vector3.up * 1.6f });
+                anchor = labelOrigin,
+                world = PanelLayout ? target.panelAnchor + new Vector3(0f, target.panelCardSize * (.1f - .16f * Mathf.Min(stack, 2)), -.5f) : target.model.transform.position + Vector3.up * (1.6f + .65f * Mathf.Min(2, stack)) });
         }
 
         // Passive strength scales with rarity: SR is baseline, R weaker,
