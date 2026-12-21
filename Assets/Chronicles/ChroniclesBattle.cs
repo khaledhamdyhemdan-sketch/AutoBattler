@@ -37,6 +37,13 @@ namespace MythicChronicles
         private readonly Dictionary<Origin, Material> materials = new Dictionary<Origin, Material>();
         private Material goldMaterial, groundMaterial, redMaterial;
         private Camera cam;
+        private LoomEffects ribbons;
+
+        private void LateUpdate()
+        {
+            if (ribbons != null && !Paused)
+                ribbons.Tick(Mathf.Min(.05f, Time.deltaTime * Speed));
+        }
         private StageDefinition stage;
         private Action<bool> finished;
         private bool ended, raidMode;
@@ -286,6 +293,7 @@ namespace MythicChronicles
             GameObject cameraObject = new GameObject("Chronicles Portrait Camera");
             cameraObject.transform.SetParent(transform);
             cam = cameraObject.AddComponent<Camera>();
+            ribbons = new LoomEffects(transform, cam);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(.055f, .05f, .10f);
             cam.fieldOfView = 52f;
@@ -717,8 +725,6 @@ namespace MythicChronicles
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
             actor.visual.Play(HeroAnimation.Skill);
-            FirstFiveURVisualEffects.Play(actor.hero.id, false,
-                actor.model.transform, target == null ? null : target.model.transform);
             CastEffect(actor, target, kit.skill, kit.skillPower * actor.skillFactor, false);
             Floating(kit.skillName, actor, Color.yellow);
         }
@@ -728,8 +734,6 @@ namespace MythicChronicles
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
             actor.visual.Play(HeroAnimation.Ultimate);
-            FirstFiveURVisualEffects.Play(actor.hero.id, true,
-                actor.model.transform, target == null ? null : target.model.transform);
             if (ChroniclesAudioDirector.Instance != null)
                 ChroniclesAudioDirector.Instance.HeroUltimate(actor.hero.id);
             CastEffect(actor, target, kit.ultimate, kit.ultimatePower * actor.ultimateFactor, true);
@@ -738,34 +742,44 @@ namespace MythicChronicles
 
         private void CastEffect(Combatant actor, Combatant target, AbilityEffect effect, float power, bool ultimate)
         {
+            bool firstRecipient = true;
+            Combatant Mark(Combatant recipient, int beat = 0)
+            {
+                if (recipient != null && recipient.model && actor.model && ribbons != null)
+                    ribbons.Emit(actor.hero.id, actor.hero.element.ToString(), effect, ultimate,
+                        actor.model.transform, recipient.model.transform, beat, firstRecipient);
+                firstRecipient = false;
+                return recipient;
+            }
+
             switch (effect)
             {
                 case AbilityEffect.Strike:
-                    Hit(actor, target, actor.attack * power);
+                    Hit(actor, Mark(target), actor.attack * power);
                     break;
                 case AbilityEffect.HuntWeakest:
-                    Hit(actor, WeakestEnemy(actor), actor.attack * power);
+                    Hit(actor, Mark(WeakestEnemy(actor)), actor.attack * power);
                     break;
                 case AbilityEffect.Cleave:
                     int hitCount = 0;
                     foreach (Combatant enemy in units)
                     {
                         if (enemy.side == actor.side || !enemy.Alive) continue;
-                        Hit(actor, enemy, actor.attack * power * .74f);
+                        Hit(actor, Mark(enemy), actor.attack * power * .74f);
                         if (++hitCount >= 3) break;
                     }
                     break;
                 case AbilityEffect.AreaBlast:
                     foreach (Combatant enemy in units)
                         if (enemy.side != actor.side && enemy.Alive)
-                            Hit(actor, enemy, actor.attack * power * .72f);
+                            Hit(actor, Mark(enemy), actor.attack * power * .72f);
                     break;
                 case AbilityEffect.StunStrike:
-                    Hit(actor, target, actor.attack * power);
+                    Hit(actor, Mark(target), actor.attack * power);
                     if (target.Alive) target.stunned = Mathf.Max(target.stunned, 1.1f);
                     break;
                 case AbilityEffect.FrostStrike:
-                    Hit(actor, target, actor.attack * power);
+                    Hit(actor, Mark(target), actor.attack * power);
                     if (target.Alive)
                     {
                         target.frozen = Mathf.Max(target.frozen, 3.6f);
@@ -776,7 +790,7 @@ namespace MythicChronicles
                     foreach (Combatant enemy in units)
                     {
                         if (enemy.side == actor.side || !enemy.Alive) continue;
-                        Hit(actor, enemy, actor.attack * power * .60f);
+                        Hit(actor, Mark(enemy), actor.attack * power * .60f);
                         if (enemy.Alive) enemy.burn = Mathf.Max(enemy.burn, 4f);
                     }
                     break;
@@ -785,7 +799,7 @@ namespace MythicChronicles
                     {
                         if (enemy.side == actor.side || !enemy.Alive) continue;
                         if (!ultimate && enemy != target) continue;
-                        Hit(actor, enemy, actor.attack * power * (ultimate ? .6f : 1f));
+                        Hit(actor, Mark(enemy), actor.attack * power * (ultimate ? .6f : 1f));
                         if (enemy.Alive)
                         {
                             HeroKit curseKit = HeroAbilityCatalog.For(actor.hero.id);
@@ -797,32 +811,32 @@ namespace MythicChronicles
                     }
                     break;
                 case AbilityEffect.LifeDrain:
-                    Hit(actor, target, actor.attack * power);
+                    Hit(actor, Mark(target), actor.attack * power);
                     Heal(actor, actor.attack * power * .52f);
                     break;
                 case AbilityEffect.HealLowest:
-                    Heal(LowestFriend(actor), actor.attack * power, actor);
+                    Heal(Mark(LowestFriend(actor)), actor.attack * power, actor);
                     break;
                 case AbilityEffect.HealTeam:
                     foreach (Combatant ally in units)
                         if (ally.side == actor.side && ally.Alive)
-                            Heal(ally, actor.attack * power * .85f, actor);
+                            Heal(Mark(ally), actor.attack * power * .85f, actor);
                     break;
                 case AbilityEffect.ShieldSelf:
-                    Shield(actor, actor.maxHp * .12f * power);
+                    Shield(Mark(actor), actor.maxHp * .12f * power);
                     break;
                 case AbilityEffect.ShieldTeam:
                     foreach (Combatant ally in units)
                         if (ally.side == actor.side && ally.Alive)
-                            Shield(ally, actor.attack * power * 1.25f);
+                            Shield(Mark(ally), actor.attack * power * 1.25f);
                     break;
                 case AbilityEffect.EnergizeTeam:
                     foreach (Combatant ally in units)
                         if (ally.side == actor.side && ally.Alive)
-                            ally.energy = Mathf.Min(100f, ally.energy + power * 11f);
+                            Mark(ally).energy = Mathf.Min(100f, ally.energy + power * 11f);
                     break;
                 case AbilityEffect.TauntGuard:
-                    Shield(actor, actor.maxHp * .14f * power);
+                    Shield(Mark(actor), actor.maxHp * .14f * power);
                     foreach (Combatant enemy in units)
                         if (enemy.side != actor.side && enemy.Alive)
                         {
@@ -834,20 +848,20 @@ namespace MythicChronicles
                     for (int i = 0; i < 3; i++)
                     {
                         Combatant hitTarget = target.Alive ? target : WeakestEnemy(actor);
-                        if (hitTarget != null) Hit(actor, hitTarget, actor.attack * power * .77f);
+                        if (hitTarget != null) Hit(actor, Mark(hitTarget, i), actor.attack * power * .77f);
                     }
                     break;
                 case AbilityEffect.Execution:
                     Combatant weakest = WeakestEnemy(actor);
                     if (weakest != null)
-                        Hit(actor, weakest, actor.attack * power *
+                        Hit(actor, Mark(weakest), actor.attack * power *
                             (weakest.hp <= weakest.maxHp * .5f ? 1.3f : 1f));
                     break;
                 case AbilityEffect.Rally:
                     foreach (Combatant ally in units)
                         if (ally.side == actor.side && ally.Alive)
                         {
-                            ally.rallied = Mathf.Max(ally.rallied, 3.5f + power);
+                            Mark(ally).rallied = Mathf.Max(ally.rallied, 3.5f + power);
                             ally.energy = Mathf.Min(100f, ally.energy + power * 5f);
                         }
                     break;
@@ -855,7 +869,7 @@ namespace MythicChronicles
                     foreach (Combatant enemy in units)
                         if (enemy.side != actor.side && enemy.Alive)
                         {
-                            Hit(actor, enemy, actor.attack * power * .62f);
+                            Hit(actor, Mark(enemy), actor.attack * power * .62f);
                             if (enemy.Alive)
                             {
                                 enemy.stunned = Mathf.Max(enemy.stunned, ultimate ? 1.1f : .4f);
@@ -898,6 +912,7 @@ namespace MythicChronicles
 
         private void OnDestroy()
         {
+            ribbons?.Dispose();
             foreach (var item in materials) if (item.Value != null) Destroy(item.Value);
             if (goldMaterial != null) Destroy(goldMaterial);
             if (groundMaterial != null) Destroy(groundMaterial);
