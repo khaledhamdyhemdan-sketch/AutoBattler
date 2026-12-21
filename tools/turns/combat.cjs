@@ -55,10 +55,15 @@ function combat(roster,ids,random=Math.random){
   }
   return {a,kind,e,ult,targets:targets.filter(Boolean),power:k[kind+'Power']||1}
  }
+ function begin(a){
+  if(a.begun)return
+  a.begun=true
+  if(a.h&&a.fx.burn)damage(null,a,6)
+ }
  function resolve({a,kind,e,ult,targets,power}){
   const p=a.pass,id=a.id,v=power*9,basic=kind==='basic'
   const stoneTarget=low(live(a,false));for(let u of targets)u.msg='';const old=P.map(u=>[u.h,u.s,u.energy])
-  if(a.fx.burn)damage(null,a,6)
+  begin(a);a.begun=false
   if(!a.h)return
   if(ult)a.energy=0
   if(kind==='skill')a.ready=R+a.cd
@@ -108,6 +113,6 @@ function combat(roster,ids,random=Math.random){
    b.msg=diff>0?'+'+diff:diff<0?String(diff):b.s>s?'+'+(b.s-s)+' WARD':b.s<s?'BLOCK':b.energy>en?'+'+(b.energy-en)+' EN':b.msg==='DODGE'?'DODGE':'—'
   }
  }
- return {P,plan,resolve,round(){R++;start()},get R(){return R}}
+ return {P,plan,begin,resolve,round(){R++;start()},get R(){return R}}
 }
 if(typeof module!=='undefined')module.exports=combat

@@ -39,3 +39,10 @@ for(let j=0;j<72;j++){
  }
 }
 console.log(cases,'casts, 8 targeted checks and 72 simulations passed')
+{
+ const m=combat(H,set),a=m.P[0];a.fx.burn=2;a.h=12
+ m.begin(a);m.begin(a);assert.equal(a.h,6)
+ m.resolve(m.plan(a));assert.equal(a.h,6)
+ m.begin(a);assert.equal(a.h,0)
+}
+console.log('Burn timing OK')
