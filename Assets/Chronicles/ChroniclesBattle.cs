@@ -42,7 +42,12 @@ namespace MythicChronicles
         private void LateUpdate()
         {
             if (ribbons != null && !Paused)
-                ribbons.Tick(Mathf.Min(.05f, Time.deltaTime * Speed));
+            {
+                float dt=Mathf.Min(.05f, Time.deltaTime * Speed);
+                foreach (var unit in units)
+                    if (unit.visual != null) unit.visual.AdvanceCast(dt);
+                ribbons.Tick(dt);
+            }
         }
         private StageDefinition stage;
         private Action<bool> finished;
@@ -717,6 +722,15 @@ namespace MythicChronicles
             Floating("SHIELD", target, Color.cyan);
         }
 
+        private static void FaceCast(Combatant actor, Combatant target)
+        {
+            if (target == null || target.model == null || actor.model == null) return;
+            Transform body = actor.model.transform;
+            Vector3 to = target.model.transform.position;
+            to.y = body.position.y;
+            if ((to-body.position).sqrMagnitude > .0001f) body.LookAt(to);
+        }
+
         private void CastSkill(Combatant actor, Combatant target)
         {
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
@@ -724,6 +738,7 @@ namespace MythicChronicles
             actor.energy = Mathf.Min(100f, actor.energy + 13f);
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
+            FaceCast(actor, target);
             actor.visual.Play(HeroAnimation.Skill);
             CastEffect(actor, target, kit.skill, kit.skillPower * actor.skillFactor, false);
             Floating(kit.skillName, actor, Color.yellow);
@@ -733,6 +748,7 @@ namespace MythicChronicles
         {
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
+            FaceCast(actor, target);
             actor.visual.Play(HeroAnimation.Ultimate);
             if (ChroniclesAudioDirector.Instance != null)
                 ChroniclesAudioDirector.Instance.HeroUltimate(actor.hero.id);
@@ -747,7 +763,7 @@ namespace MythicChronicles
             {
                 if (recipient != null && recipient.model && actor.model && ribbons != null)
                     ribbons.Emit(actor.hero.id, actor.hero.element.ToString(), effect, ultimate,
-                        actor.model.transform, recipient.model.transform, beat, firstRecipient);
+                        actor.model.transform, recipient.model.transform, beat, firstRecipient, actor.visual.CastOrigin);
                 firstRecipient = false;
                 return recipient;
             }

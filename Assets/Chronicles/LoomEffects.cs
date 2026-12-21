@@ -92,7 +92,7 @@ namespace MythicChronicles
         struct Cue
         {
             public Vector3 start, point;
-            public Transform follow;
+            public Transform follow, source, socket;
             public Shape shape;
             public float age, life, phase, size;
             public Color color;
@@ -179,7 +179,7 @@ namespace MythicChronicles
             }
         }
 
-        public void Emit(string id, string element, AbilityEffect effect, bool big, Transform caster, Transform target, int beat, bool release)
+        public void Emit(string id, string element, AbilityEffect effect, bool big, Transform caster, Transform target, int beat, bool release, Transform socket = null)
         {
             if (!mesh || !caster || !target) return;
             int seed = 7;
@@ -198,7 +198,9 @@ namespace MythicChronicles
             cues.Add(new Cue {
                 hero = featured ? id : null, major = big, salt = cues.Count*31,
                 motif = motif, count = count,
-                start = caster.position + Vector3.up, point = target.position,
+                source = caster, socket = socket,
+                start = socket ? socket.position : caster.position + Vector3.up*.42f,
+                point = target.position - Vector3.up,
                 follow = featured || shape == Shape.Bloom || shape == Shape.Ward || shape == Shape.Orbit ? target : null,
                 release = release, shape = shape, age = -beat * .085f, life = featured ? (big ? 1.28f : .8f) : (big ? 1.02f : .57f),
                 size = big ? 1.08f : .73f, phase = (seed % 29) * .217f + beat * 2.1f,
@@ -217,6 +219,8 @@ namespace MythicChronicles
             {
                 Cue c = cues[i];
                 if (c.age >= c.life) { cues.RemoveAt(i); continue; }
+                if (c.socket) c.start = c.socket.position;
+                else if (c.source) c.start = c.source.position + Vector3.up*.42f;
                 if (c.age >= 0) Draw(c, c.age / c.life);
                 c.age += dt;
                 cues[i] = c;
@@ -373,7 +377,7 @@ namespace MythicChronicles
         void Solar(Cue c,Vector3 foot,float t,float fade,int detail)
         {
             Vector3 y=Vector3.up;
-            Vector3 sun=c.start+y*(c.major ? 2.2f+.45f*Mathf.Sin(t*5) : .63f);
+            Vector3 sun=c.start+y*(c.major ? 1.24f+.23f*Mathf.Sin(t*5) : .63f);
             float r=(c.major ? 1.08f : .42f)*(.28f+.72f*Sat(t*8))*Sat((.69f-t)*5);
             if(c.release && r>0)
             {
@@ -399,7 +403,7 @@ namespace MythicChronicles
             }
             if(t<.55f)
             {
-                float k=Sat((.55f-t)*4);
+                float k=Sat((.55f-t)*4)*Sat((t-.12f)*9);
                 Vector3 src=c.major?sun:foot+y*3.4f;
                 Paint(.04f,.42f*k);
                 Line(src,foot,.32f,.68f);
@@ -425,9 +429,9 @@ namespace MythicChronicles
         {
             Vector3 y=Vector3.up;
             float rise=Sat(.19f+t*4)*Sat((1-t)*2.1f);
-            if(c.release)
+            if(c.release && !c.socket)
             {
-                Vector3 p=c.start+right*.78f+y*(rise-.65f);
+                Vector3 p=c.start;
                 Paint(.49f,fade);
                 Line(p-y*1.32f,p+y*1.04f,.075f,.09f);
                 for(int i=-1;i<=1;i++)
@@ -525,7 +529,7 @@ namespace MythicChronicles
                 }
                 return;
             }
-            Vector3 gate=c.start+y*1.06f;
+            Vector3 gate=c.start+y*.1f;
             if(c.release && c.major)
             {
                 for(int sign=-1;sign<=1;sign+=2)
@@ -586,7 +590,7 @@ namespace MythicChronicles
                 for(int j=0;j<detail*2;j++)
                 {
                     float u=(float)j/(detail*2);
-                    Vector3 basePoint=c.start+y*.47f;
+                    Vector3 basePoint=(c.source ? c.source.position : c.start)+y*.4f;
                     Vector3 bone=basePoint+right*sign*(.46f+lift*.92f)+y*(.92f*lift+u*.92f);
                     Vector3 tip=bone+right*sign*(.45f+u*1.42f)*lift+y*(u*2-1.38f+.4f*Mathf.Sin(t*9));
                     Paint(.117f,.57f*fade);
@@ -616,6 +620,49 @@ namespace MythicChronicles
             }
         }
 
+        // Sweep a tapered 3D trail through the actual cast socket and each resolved target.
+        void Launch(Cue c,Vector3 floor,float t,float fade,int detail)
+        {
+            if(t>.48f) return;
+            Vector3 y=Vector3.up;
+            Vector3 from=c.start;
+            Vector3 end=floor+y*.82f;
+            Vector3 side=Vector3.Cross(y,end-from).normalized;
+            float hue=c.hero=="ra"?.093f:c.hero=="poseidon"?.55f:c.hero=="zeus"?.64f:c.hero=="anubis"?.78f:.435f;
+            float power=Sat((.48f-t)*6);
+            if(c.release)
+            {
+                Paint(hue,power*.86f);
+                for(int j=0;j<detail;j++)
+                {
+                    Vector3 v=Rad(j*2.4f+t*13)+y*Mathf.Sin(j*5);
+                    float u=Mathf.Repeat(Noise(j)+t*3,1);
+                    Line(from+v*u*.69f,from+v*u*.26f,0,.065f*power);
+                }
+                Line(from-up*.19f,from+up*.19f,.35f*power,.35f*power);
+            }
+            float front=Sat(t*3.9f);
+            Vector3 previous=from;
+            for(int j=0;j<=detail;j++)
+            {
+                float u=Sat(front-.52f*(1-j/(float)detail));
+                float bend=Mathf.Sin(u*Mathf.PI);
+                Vector3 p=Vector3.Lerp(from,end,u);
+                if(c.hero=="ra") p+=y*bend*2.15f;
+                else if(c.hero=="poseidon") p+=side*(bend*.68f)+y*(bend*.32f);
+                else if(c.hero=="zeus") p+=side*bend*(Noise(j+c.salt)-.5f)*.8f;
+                else if(c.hero=="anubis") p+=y*bend*(-.67f)+side*bend*.51f;
+                else p+=bend*(y*1.13f+side*Mathf.Sin(8*u)*.54f);
+                if(j>0 && (p-previous).sqrMagnitude>.00001f)
+                {
+                    Paint(hue,power*.82f);
+                    float w=(j/(float)detail)*.122f;
+                    Line(previous,p,w*.68f,w);
+                }
+                previous=p;
+            }
+        }
+
         void Myth(Cue c,Vector3 floor,float t)
         {
             float fade=Sat((1-t)*2.35f);
@@ -629,6 +676,7 @@ namespace MythicChronicles
                 float hue=c.hero=="ra"?.075f:c.hero=="poseidon"?.55f:c.hero=="zeus"?.65f:c.hero=="anubis"?.76f:.43f;
                 castLight.color=Color.HSVToRGB(hue,.77f,1);
             }
+            Launch(c,floor,t,fade,detail);
             switch(c.hero)
             {
                 case "ra": Solar(c,floor,t,fade,detail); break;
@@ -642,7 +690,7 @@ namespace MythicChronicles
         void Draw(Cue c, float t)
         {
             float s=c.size, q=1-(1-t)*(1-t), spin=c.phase+q*4;
-            Vector3 Y=Vector3.up, floor=(c.follow ? c.follow.position : c.point)+Y*.09f;
+            Vector3 Y=Vector3.up, floor=(c.follow ? c.follow.position-Vector3.up : c.point)+Y*.09f;
             if (c.hero != null) { Myth(c,floor,t); return; }
             Vector3 p=floor+Y*.84f;
             tint=c.color;

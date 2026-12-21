@@ -14,6 +14,73 @@ namespace MythicChronicles
     /// </summary>
     public sealed class HeroVisualDriver : MonoBehaviour
     {
+        private Transform hand, pivot;
+        private float castTime;
+        private bool casting;
+        private string identity;
+        public Transform CastOrigin { get { return hand; } }
+
+        private void BindCast(string id, Material armor)
+        {
+            identity = id;
+            if (!IsPlaceholder)
+            {
+                foreach (var child in GetComponentsInChildren<Transform>(true))
+                    if (child.name == "CastOrigin") { hand=child; return; }
+                if (animator != null && animator.isHuman && animator.avatar != null && animator.avatar.isValid)
+                    hand=animator.GetBoneTransform(HumanBodyBones.RightHand);
+                if (hand == null)
+                    foreach (var child in GetComponentsInChildren<Transform>(true))
+                        if (child.name=="RightHand" || child.name=="mixamorig:RightHand" || child.name=="hand_r")
+                        { hand=child; break; }
+                return;
+            }
+            if (id!="ra" && id!="zeus" && id!="anubis" && id!="poseidon" && id!="isis") return;
+            pivot = new GameObject("Cast shoulder").transform;
+            pivot.SetParent(transform,false);
+            pivot.localPosition=new Vector3(.32f,.36f,0);
+            Part(pivot,PrimitiveType.Capsule,new Vector3(0,0,.34f),new Vector3(.2f,.38f,.2f),armor).localRotation=Quaternion.Euler(90,0,0);
+            hand=Part(pivot,PrimitiveType.Sphere,new Vector3(0,0,.75f),Vector3.one*.23f,armor);
+            if (id=="poseidon" || id=="anubis" || id=="ra")
+            {
+                Part(pivot,PrimitiveType.Cylinder,new Vector3(0,.08f,.75f),new Vector3(.06f,.86f,.06f),armor);
+                if(id=="poseidon")
+                {
+                    Part(pivot,PrimitiveType.Cube,new Vector3(0,.72f,.75f),new Vector3(.51f,.06f,.06f),armor);
+                    for(int j=-1;j<=1;j++)
+                        Part(pivot,PrimitiveType.Cylinder,new Vector3(.23f*j,.90f,.75f),new Vector3(.052f,.21f,.052f),armor);
+                }
+                else Part(pivot,PrimitiveType.Sphere,new Vector3(0,.95f,.75f),new Vector3(.29f,.29f,.1f),armor);
+                hand=new GameObject("CastOrigin").transform;
+                hand.SetParent(pivot,false);
+                hand.localPosition=new Vector3(0,id=="poseidon"?1.11f:.95f,.75f);
+            }
+            pivot.localRotation=Quaternion.Euler(32,0,0);
+        }
+
+        private Transform Part(Transform parent, PrimitiveType shape, Vector3 position, Vector3 scale, Material material)
+        {
+            var piece=GameObject.CreatePrimitive(shape);
+            var col=piece.GetComponent<Collider>();
+            if(col!=null) { col.enabled=false; Destroy(col); }
+            piece.transform.SetParent(parent,false);
+            piece.transform.localPosition=position;
+            piece.transform.localScale=scale;
+            if(material!=null) piece.GetComponent<Renderer>().sharedMaterial=material;
+            return piece.transform;
+        }
+
+        public void AdvanceCast(float dt)
+        {
+            if (!casting || pivot==null) return;
+            float t=Mathf.Clamp01(castTime);
+            float pitch=32f-76f*Mathf.Sin(Mathf.PI*Mathf.Pow(t,.57f));
+            float yaw=(identity=="poseidon"?36f:16f)*Mathf.Sin(2f*Mathf.PI*t);
+            pivot.localRotation=Quaternion.Euler(pitch,yaw,0);
+            castTime+=dt;
+            if(t>=1f) casting=false;
+        }
+
         private Animator animator;
         private HeroAnimation currentLoop;
         private bool loopInitialized;
@@ -54,6 +121,7 @@ namespace MythicChronicles
             driver.animator = view.GetComponentInChildren<Animator>(true);
             driver.currentLoop = HeroAnimation.Idle;
             driver.loopInitialized = false;
+            driver.BindCast(hero.id, fallbackMaterial);
             return driver;
         }
 
@@ -68,6 +136,11 @@ namespace MythicChronicles
 
         public void Play(HeroAnimation animation)
         {
+            if (animation == HeroAnimation.Skill || animation == HeroAnimation.Ultimate)
+            {
+                casting=true;
+                castTime=0;
+            }
             if (animator == null) return;
             bool looping = animation == HeroAnimation.Idle || animation == HeroAnimation.Run;
             if (looping && loopInitialized && currentLoop == animation) return;
