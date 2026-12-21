@@ -453,7 +453,7 @@ namespace MythicChronicles
             OrnateGuiSkin.PulseGlow(new Rect(35, 696, 471, 96),
                 new Color(1f, .82f, .42f, .8f));
             if (GUI.Button(new Rect(49, 708, 443, 72),
-                "CONTINUE ADVENTURE", OrnateGuiSkin.ButtonStyle()))
+                "BATTLE   •   STORY", OrnateGuiSkin.ButtonStyle()))
             {
                 inTower = false;
                 inRaid = false;
@@ -1430,8 +1430,17 @@ namespace MythicChronicles
 
         private void Chapters()
         {
-            OrnateGuiSkin.TitlePlate(new Rect(30, 177, 480, 54), "STORY CAMPAIGN", 24);
-            GUI.Label(new Rect(27, 236, 481, 32), "CAMPAIGN MILESTONE CHESTS", tiny);
+            OrnateGuiSkin.TitlePlate(new Rect(30, 177, 480, 54), "WORLDS", 24);
+            for (int realm = 0; realm < WorldsCatalog.Chapters.Length; realm++)
+            {
+                ChapterDefinition world = WorldsCatalog.Chapters[realm];
+                Color priorTint = GUI.backgroundColor;
+                GUI.backgroundColor = ChroniclesBattle.RealmAccent(world.origin);
+                if (GUI.Button(new Rect(23 + realm * 83, 230, 79, 42),
+                    world.origin == Origin.EastAsia ? "East Asia" : world.origin.ToString()))
+                    chapterScroll = new Vector2(0f, realm * 498f);
+                GUI.backgroundColor = priorTint;
+            }
             for (int i = 0; i < ChroniclesMilestones.All.Length; i++)
             {
                 CampaignMilestoneReward reward = ChroniclesMilestones.All[i];
@@ -1449,7 +1458,7 @@ namespace MythicChronicles
                 GUI.backgroundColor = previous;
             }
             chapterScroll = GUI.BeginScrollView(new Rect(20, 348, 505, 538), chapterScroll,
-                new Rect(0, 0, 475, 6 * 498));
+                new Rect(0, 0, 475, WorldsCatalog.Chapters.Length * 498));
             for (int c = 0; c < WorldsCatalog.Chapters.Length; c++)
             {
                 ChapterDefinition chapter = WorldsCatalog.Chapters[c];
@@ -1464,6 +1473,10 @@ namespace MythicChronicles
                     if (chapterVignette != null)
                         GUI.DrawTexture(new Rect(10, y + 6, 455, 118), chapterVignette);
                 }
+                Color oldRealmColor = GUI.color;
+                GUI.color = ChroniclesBattle.RealmAccent(chapter.origin);
+                GUI.DrawTexture(new Rect(10, y + 122, 455, 3), Texture2D.whiteTexture);
+                GUI.color = oldRealmColor;
                 GUI.Label(new Rect(15, y + 10, 430, 44), chapter.number + ". " + chapter.title, rowText);
                 GUI.Label(new Rect(20, y + 52, 425, 60), chapter.summary, tiny);
                 float prevNodeX = -1f, prevNodeY = -1f;
@@ -2175,6 +2188,11 @@ namespace MythicChronicles
             }
         }
 
+        private bool LiveStory => activeTrialMode == TrialMode.Normal && !inArenaTraining &&
+            !inLabyrinth && !inRaid && !inGuildBoss && !inTournament &&
+            !inEventAdventure && !inElementalGate && !inTower;
+        private bool liveStoryRunning;
+
         private void Formation()
         {
             OrnateGuiSkin.TitlePlate(new Rect(30, 182, 480, 54), "TEAM FORMATION", 24);
@@ -2186,6 +2204,7 @@ namespace MythicChronicles
                     "\nChoose six heroes and carry your blessings into battle." :
                 inTower ? "TOWER: " + ChroniclesTowers.DisplayName(selectedTowerOrigin) +
                     "\nPick 6 heroes, including at least 2 from this mythology." :
+                    LiveStory ? "5v5   •   3 front, 2 back, 1 reserve" :
                     "Pick six heroes. Order sets your front and back rows.", pageDesc);
             // Selected team as six big cards - the way the genre presents a squad.
             for (int slot = 0; slot < PlayerProgressService.TeamSize; slot++)
@@ -2208,7 +2227,7 @@ namespace MythicChronicles
                             new Color(1f, .82f, .42f, .18f), 1.6f + slot * .1f);
                         GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
                         GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 124, 72, 16),
-                            "SLOT " + (slot + 1), slotTxt);
+                            LiveStory ? (slot < 3 ? "FRONT" : slot < 5 ? "BACK" : "RESERVE") : "SLOT " + (slot + 1), slotTxt);
                         GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 140, 72, 16),
                             "Lv " + (pickedOwned != null ? pickedOwned.level : 1) +
                             " " + ShortRole(pickedHero.role.ToString()), slotTxt);
@@ -2317,6 +2336,7 @@ namespace MythicChronicles
             var synergyHeroes = new List<HeroDefinition>();
             foreach (string id in progress.Data.selectedTeam)
             {
+                if (LiveStory && synergyHeroes.Count == 5) break;
                 HeroDefinition hero = WorldsCatalog.FindHero(id);
                 if (hero != null) synergyHeroes.Add(hero);
             }
@@ -2332,6 +2352,7 @@ namespace MythicChronicles
                 "%  •  START ENERGY +" + elemental.startingEnergy, synText);
             GUI.enabled = progress.Data.selectedTeam.Count == PlayerProgressService.TeamSize;
             if (GUI.Button(new Rect(30, 818, 300, 64),
+                LiveStory ? "BATTLE  5v5   •   " + stageId :
                 inTower ? "START " + selectedTowerOrigin.ToString().ToUpperInvariant() +
                     " TOWER FLOOR " + selectedTowerFloor :
                 "START " + (activeTrialMode == TrialMode.Normal ?
@@ -2339,7 +2360,7 @@ namespace MythicChronicles
                 "STAGE " + stageId, bigButton))
                 BeginBattle();
             GUI.enabled = progress.Data.selectedTeam.Count >= 5 && page == Page.Formation;
-            if (GUI.Button(new Rect(338, 818, 172, 64), "5v5 PRACTICE\nFirst 5 slots", OrnateGuiSkin.ButtonStyle(false)))
+            if (GUI.Button(new Rect(338, 818, 172, 64), "PRACTICE\nNo rewards", OrnateGuiSkin.ButtonStyle(false)))
                 BeginLivePractice();
             GUI.enabled = true;
         }
@@ -2486,7 +2507,7 @@ namespace MythicChronicles
                     GUI.DrawTexture(new Rect(70, 360, 400, 290),
                         OrnateGuiSkin.Glow("feat_glow_" + feat.rarity,
                             new Color(fcol.r, fcol.g, fcol.b, .45f)));
-                    ChroniclesHeroPortrait.Draw(feat.id, new Rect(165, 378, 210, 238),
+                    ChroniclesHeroPortrait.Draw(feat.id, new Rect(145, 374, 250, 234),
                         !progress.Data.reducePortraitMotion);
                     OrnateGuiSkin.TitlePlate(new Rect(110, 612, 320, 36),
                         "RATE UP  -  " + feat.name.ToUpperInvariant(), 15);
@@ -2839,7 +2860,12 @@ namespace MythicChronicles
             LoginReward current = ChroniclesLoginRewards.ForDay(next);
             GUI.Label(new Rect(30, 754, 480, 55),
                 "NEXT: DAY " + next + " • " + current.Label, subtitle);
-            GUI.enabled = progress.CanClaimDailyLogin();
+            if (!progress.CanClaimDailyLogin())
+            {
+                if (GUI.Button(new Rect(39, 830, 462, 62), "CLAIMED   •   BACK HOME", bigButton))
+                    page = Page.Home;
+                return;
+            }
             if (GUI.Button(new Rect(39, 830, 462, 62),
                 progress.CanClaimDailyLogin() ? "CLAIM TODAY'S REWARD" :
                     "ALREADY CLAIMED TODAY", bigButton))
@@ -2980,7 +3006,7 @@ namespace MythicChronicles
                     "Motion preference saved." : "Could not save motion preference.";
             bool oldPanel = PanelBattleEnabled;
             bool newPanel = GUI.Toggle(new Rect(70, 574, 400, 40),
-                oldPanel, "COMIC-PANEL BATTLE VIEW (BETA)");
+                oldPanel, "CARD VIEW IN SIDE MODES");
             if (newPanel != oldPanel)
             { PanelBattleEnabled = newPanel; notice = "Battle view preference saved."; }
             if (GUI.Button(new Rect(66, 624, 408, 58), "SAVE AUDIO SETTINGS", bigButton))
@@ -3026,11 +3052,6 @@ namespace MythicChronicles
             bool isCampaign = !inArenaTraining && !inLabyrinth && !inRaid &&
                 !inGuildBoss && !inTournament && !inEventAdventure &&
                 !inElementalGate && !inTower;
-            if (isCampaign && !progress.TrySpendStamina(PlayerProgressService.StaminaCostCampaign))
-            {
-                notice = "Not enough stamina. It regenerates free over time.";
-                return;
-            }
             if (!progress.SetTeam(progress.Data.selectedTeam))
             { notice = "Invalid team."; return; }
             var chosen = new List<OwnedHero>();
@@ -3077,6 +3098,11 @@ namespace MythicChronicles
                         progress.CanPlayTrial(stageId, activeTrialMode));
             if (!unlocked)
             { notice = "Stage is locked or no attempts remain."; return; }
+            if (isCampaign && !progress.TrySpendStamina(PlayerProgressService.StaminaCostCampaign))
+            {
+                notice = "Not enough stamina. It regenerates free over time.";
+                return;
+            }
             if (inRaid)
             {
                 raidRunId = progress.BeginRaid();
@@ -3123,7 +3149,10 @@ namespace MythicChronicles
             }
             if (battle != null) Destroy(battle.gameObject);
             battle = new GameObject("Chronicles - Battle").AddComponent<ChroniclesBattle>();
-            battle.PanelLayout = PanelBattleEnabled;
+            liveStoryRunning = LiveStory;
+            battle.LiveArena = liveStoryRunning;
+            battle.PanelLayout = !liveStoryRunning && PanelBattleEnabled;
+            if (liveStoryRunning) chosen.RemoveRange(5, chosen.Count - 5);
             if (inTournament)
                 battle.BannerOverride = "ROUND " + (progress.Data.tournamentRoundsWon + 1);
             try
@@ -3166,6 +3195,7 @@ namespace MythicChronicles
             }
             if (menuCamera != null) menuCamera.enabled = false;
             if (menuAudio != null) menuAudio.enabled = false;
+            if (liveStoryRunning) Screen.orientation = ScreenOrientation.LandscapeLeft;
             clearedStageBeforeBattle = progress.Data.lastClearedStage;
             page = Page.Battle; notice = "";
             if (audio != null) audio.SetState(AudioScene.Battle, stage.chapter);
@@ -3173,6 +3203,7 @@ namespace MythicChronicles
 
         private void OnBattleFinished(bool victory)
         {
+            RestoreStoryOrientation();
             lastVictory = victory;
             progress.ConsumeMercenary();
             if (inArenaTraining)
@@ -3263,7 +3294,11 @@ namespace MythicChronicles
             if (battle == null) return;
             if (battle.LiveArena)
             {
-                if (battle.DrawArenaControls()) EndLivePractice("Practice ended");
+                if (battle.DrawArenaControls())
+                {
+                    if (liveStoryRunning) { CleanupBattle(); page = Page.Formation; }
+                    else EndLivePractice("Practice ended");
+                }
                 return;
             }
             battle.DrawWorldLabels(scale);
@@ -3640,7 +3675,7 @@ namespace MythicChronicles
             bool finishedTower = inTower &&
                 selectedTowerFloor >= ChroniclesTowers.MaxFloor;
             if (GUI.Button(new Rect(42, 689, 456, 70),
-                !lastVictory ? "RETRY" :
+                !lastVictory ? "ADJUST TEAM & RETRY" :
                 inTower ? (finishedTower ? "RETURN TO TOWERS" : "NEXT FLOOR") :
                 finalTrialStage ? "RETURN TO TRIALS" : "NEXT STAGE", bigButton))
             {
@@ -3754,8 +3789,16 @@ namespace MythicChronicles
             }
         }
 
+        private void RestoreStoryOrientation()
+        {
+            if (!liveStoryRunning) return;
+            liveStoryRunning = false;
+            Screen.orientation = ScreenOrientation.Portrait;
+        }
+
         private void CleanupBattle()
         {
+            RestoreStoryOrientation();
             if (battle != null) Destroy(battle.gameObject);
             battle = null;
             if (inRaid && !string.IsNullOrEmpty(raidRunId))
