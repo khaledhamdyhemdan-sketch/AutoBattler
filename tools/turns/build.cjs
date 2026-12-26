@@ -1,0 +1,6 @@
+const fs=require('node:fs')
+process.chdir(__dirname)
+const H=require('../../shared/heroes/hero-roster.json').heroes
+let src='const H='+JSON.stringify(H)+';'+fs.readFileSync('combat.cjs','utf8')+';'+fs.readFileSync('view.js','utf8'),art=['Formation.jpg','MoonCourt.jpg']
+fs.writeFileSync('Chronicles-Signatures.html',`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chronicles • 6v6</title><style>body{margin:0;background:#04091b;display:grid;place-items:center;height:100dvh}canvas{width:min(100vw,52.75dvh);touch-action:none}</style><canvas width="911" height="1727"></canvas><script>${src}
+let c=document.querySelector('canvas');Promise.all(${JSON.stringify(art.map(a=>'data:image/jpeg;base64,'+fs.readFileSync(a).toString('base64')))}.map(s=>{let im=new Image();im.src=s;return im.decode().then(()=>im)})).then(img=>{let main=arena(c,...img),a=main,demo=null;window.playDemo=(id,kind)=>{demo={id,kind};a=arena(c,...img,demo)};let prev=performance.now();function loop(time){if(demo&&demo.end){a=main;demo=null;openKits()}a.advance(Math.min(.08,(time-prev)/1000));prev=time;a.draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);c.onpointerdown=e=>{let r=c.getBoundingClientRect();a.tap((e.clientX-r.left)*911/r.width,(e.clientY-r.top)*1727/r.height)}})</script>${fs.readFileSync('kits.html','utf8')}`)

@@ -1,0 +1,23 @@
+<dialog style="width:min(86vw,460px);background:#0c1630;color:#fff;border:1px solid #ceaa5b;border-radius:18px;font:16px/1.5 system-ui"><button style="float:right" onclick="this.closest('dialog').close()">Close</button><small>CHRONICLES  /  72 HEROES</small><p><select style="font-size:19px;padding:8px;width:100%" onchange="review(this.value)"></select></p><section></section><button onclick="review(document.querySelector('select').value,'skill')">Test skill</button> <button onclick="review(document.querySelector('select').value,'ultimate')">Test ultimate</button><div id="watch"></div><div id="results"></div></dialog>
+<style>button,select{background:#1e3253;color:#ffdb96;border:1px solid #927747;padding:9px;border-radius:7px;font-weight:bold}b,small{color:#ffdb96}dialog::backdrop{background:#030613cf}</style>
+<script>
+function openKits(){document.querySelector('dialog').showModal()}
+function review(id,kind){
+ let h=H.find(u=>u.id===id),k=h.kit,ids=H.filter(u=>u.id!==id).slice(0,11).map(u=>u.id);ids.splice(6,0,id)
+ let b=combat(H,ids,()=>.92),a=b.P[6]
+ document.querySelector('section').innerHTML='<small>'+h.origin+' • '+h.role+' • SPD '+a.spd+' • CD '+a.cd+' turns</small>'+['skill','ultimate','passive'].map(key=>'<p><b>'+k[key+'Name']+'</b><br>'+k[key+'Description']+'</p>').join('')
+ let watch=document.getElementById('watch')
+ watch.innerHTML=''
+ if(['medusa','hades','hel','set','nyx','apep','ra','poseidon','isis','athena','anubis','amaterasu'].includes(id)){
+ for(let kind of ['skill','ultimate']){
+ let b=document.createElement('button');b.innerText='Watch '+kind;b.onclick=()=>{document.querySelector('dialog').close();window.playDemo(id,kind)};watch.appendChild(b)
+ }
+ }
+ let r=document.getElementById('results');r.innerHTML='<p>Test scenario • 6v6 • 60 HP • 50 energy</p>'
+ if(!kind)return
+ for(let u of b.P){u.h=60;u.energy=50}
+ let action=b.plan(a,kind);b.resolve(action)
+ r.innerHTML+='<b>'+k[kind+'Name']+'</b><br>'+b.P.filter(u=>action.targets.includes(u)||u===a).map(u=>u.name+' · '+u.h+' HP · '+u.s+' shield · '+u.energy+' EN '+Object.keys(u.fx).join(' ')).join('<br>')
+}
+let picker=document.querySelector('select');for(let h of H.slice().sort((a,b)=>a.name.localeCompare(b.name)))picker.add(new Option((['medusa','hades','hel','set','nyx','apep','ra','poseidon','isis','athena','anubis','amaterasu'].includes(h.id)?'▶ ':'')+h.name,h.id));picker.value='ra';review('ra')
+</script>

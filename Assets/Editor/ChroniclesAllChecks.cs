@@ -25,6 +25,7 @@ namespace MythicChronicles.Editor
             RunStep("Progress", ChroniclesProgressVerification.RunChecks, failures);
             RunStep("Trials", ChroniclesTrialsVerification.Run, failures);
             RunStep("Towers", ChroniclesTowerVerification.Run, failures);
+            RunStep("6v6 Turn Engine", ChroniclesTurnEngineVerification.Run, failures);
             RunStep("Summons", ChroniclesSummonVerification.Run, failures);
             RunStep("Login", ChroniclesLoginVerification.Run, failures);
             RunStep("World Boss", ChroniclesRaidVerification.Run, failures);
