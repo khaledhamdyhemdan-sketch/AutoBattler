@@ -6,7 +6,7 @@ namespace MythicChronicles
 {
     // Data-driven auto-battle runtime used by the campaign. Supports the entire catalog.
     // Procedural bodies and effects are temporary until approved character rigs/VFX arrive.
-    public sealed class ChroniclesBattle : MonoBehaviour
+    public sealed partial class ChroniclesBattle : MonoBehaviour
     {
         private sealed class Combatant
         {
@@ -30,14 +30,8 @@ namespace MythicChronicles
             public float bossSpecialTimer = 9f;
             public Vector3 formationPosition, arrivalPosition, displayScale;
             public Vector3 panelAnchor;
-            public GameObject panelQuad;
             public int slot;
-            public float castPopT;
-            public float panelCardSize = 2.2f;
-            public float lungeT, dealt, hitFlashT;
-            public Vector3 hitDir;
-            public float koT;
-            public Combatant lungeTarget;
+            public float dealt;
             public bool Alive { get { return hp > 0f; } }
         }
         private sealed class FloatingText
@@ -82,7 +76,6 @@ namespace MythicChronicles
         private Texture2D speechBubbleTex;
         private readonly Dictionary<string, Texture2D> cutInPortraits = new Dictionary<string, Texture2D>();
         private GUIStyle cutInNameStyle, cutInSkillStyle, popupBigStyle, popupSmallStyle, bannerStyle, bubbleStyle;
-        private Texture2D panelAllyTex, panelEnemyTex;
         private readonly Dictionary<string, Texture2D[]> cutInAnimFrames =
             new Dictionary<string, Texture2D[]>();
 
@@ -260,6 +253,7 @@ namespace MythicChronicles
                             ChroniclesLabyrinth.MaxBlessings) *
                             ChroniclesLabyrinth.AttackPerBlessing;
             if (!LiveArena) StartTurnEngine();
+            if (PanelLayout) StartComic();
         }
 
         private void ApplyRelic(PlayerSave saved)
@@ -466,6 +460,8 @@ namespace MythicChronicles
             AudioListener activeListener = FindFirstObjectByType<AudioListener>();
             if (activeListener == null || !activeListener.isActiveAndEnabled)
                 cameraObject.AddComponent<AudioListener>();
+            // The comic screen paints its own background and needs no light.
+            if (PanelLayout) return;
             // Authored battlefield backdrop behind the 3D arena (falls back to
             // the solid camera clear color when the art is missing).
             Texture2D battlefield = ChroniclesStageArt.Background(arenaOrigin);
@@ -477,26 +473,8 @@ namespace MythicChronicles
                 Collider backdropCollider = backdrop.GetComponent<Collider>();
                 if (backdropCollider != null) Destroy(backdropCollider);
                 backdrop.transform.SetParent(transform);
-                if (PanelLayout)
-                {
-                    // Panel mode: cover the full orthographic frame edge-to-edge
-                    // behind the panels (no empty border), preserving the art's
-                    // aspect like a background crop.
-                    float halfH = cam.orthographicSize;
-                    float halfW = halfH * cam.aspect;
-                    float texAspect = (float)battlefield.width / battlefield.height;
-                    float coverH = halfH * 2f;
-                    float coverW = halfW * 2f;
-                    float scaleW = Mathf.Max(coverW, coverH * texAspect) * 1.02f;
-                    float scaleH = Mathf.Max(coverH, coverW / texAspect) * 1.02f;
-                    backdrop.transform.position = new Vector3(0f, 0f, 18f);
-                    backdrop.transform.localScale = new Vector3(scaleW, scaleH, 1f);
-                }
-                else
-                {
-                    backdrop.transform.position = new Vector3(0f, -13f, 18f);
-                    backdrop.transform.localScale = new Vector3(LiveArena ? 72f : 18f, 33f, 1f);
-                }
+                backdrop.transform.position = new Vector3(0f, -13f, 18f);
+                backdrop.transform.localScale = new Vector3(LiveArena ? 72f : 18f, 33f, 1f);
                 Shader backdropShader = ChroniclesShaders.FindAny(
                     "Unlit/Texture", "Sprites/Default",
                     "Universal Render Pipeline/Unlit");
@@ -518,128 +496,11 @@ namespace MythicChronicles
             lightObject.transform.rotation = Quaternion.Euler(60f, -35f, 0f);
         }
 
-        // Panel slot geometry from the LIVE camera aspect (no clamp to the
-        // design aspect): columns always span the full screen width edge to
-        // edge, rows reach the top and bottom edges. Card size is capped so
-        // two rows fit in each half on wide screens.
-        // Right rail (speed, timer, damage, NEXT) takes the right 62 of 540 design
-        // pixels; the card walls fill the rest and each gets a blue frame in the HUD.
-        public const float RailPx = 62f;
-
-        private void PanelMetrics(out float halfW, out float halfH, out float colW, out float size)
-        {
-            float aspect = cam != null && cam.aspect > .2f ? cam.aspect : .5625f;
-            halfH = 5.4f;
-            halfW = halfH * aspect;
-            colW = halfW * 2f * ((540f - RailPx) / 540f) / 3f;
-            size = Mathf.Min(colW, halfH * .47f);
-        }
-
-        // GUI rect (540x960 design space) of one side's card block.
-        public Rect PanelBlockGui(int side)
-        {
-            float halfW, halfH, colW, size;
-            PanelMetrics(out halfW, out halfH, out colW, out size);
-            float rowPx = size / (2f * halfH) * 960f;
-            float h = rowPx * 2f;
-            float w = (540f - RailPx);
-            return side == 1 ? new Rect(0f, 0f, w, h) : new Rect(0f, 960f - h, w, h);
-        }
-
-        private void PanelSlot(int side, int slot, out Vector3 pos, out float size)
-        {
-            int col = slot % 3, row = slot / 3;
-            float halfW, halfH, colW;
-            PanelMetrics(out halfW, out halfH, out colW, out size);
-            float rowGap = size * 1.0f;
-            // Front rows (slots 0-2) face each other across the middle band.
-            float blockRow = 1 - row;
-            float px = -halfW + colW * (col + .5f);
-            float py = (side == 1 ? 1f : -1f) *
-                (halfH - size * .5f - blockRow * rowGap)
-                + (col - 1) * .09f * (side == 1 ? 1f : -1f);
-            pos = new Vector3(px, py, -0.4f);
-        }
-
-        // Middle-band embers: drifting warm sparks so the open scene band
-        // is alive. Pure Update-driven, so it only animates on device.
-        private Transform[] emberQuads;
-        private float[] emberSeed;
-        private Material emberMaterial;
-
-        private void UpdateEmbers()
-        {
-            if (cam == null) return;
-            float aspect = cam.aspect > .2f ? cam.aspect : .5625f;
-            float halfW = 5.4f * aspect;
-            const int n = 26;
-            if (emberQuads == null)
-            {
-                Shader sh = HeroSkillEffects.SharedBlendShader();
-                if (sh == null) { emberQuads = new Transform[0]; return; }
-                emberMaterial = new Material(sh);
-                if (emberMaterial.HasProperty("_MainTex")) emberMaterial.mainTexture = HeroSkillEffects.SharedGlow();
-                emberQuads = new Transform[n]; emberSeed = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    GameObject q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                    q.name = "ember " + i;
-                    Collider c = q.GetComponent<Collider>(); if (c != null) Destroy(c);
-                    q.transform.SetParent(transform);
-                    q.GetComponent<Renderer>().sharedMaterial = emberMaterial;
-                    emberQuads[i] = q.transform; emberSeed[i] = i * 0.6180339f;
-                }
-            }
-            if (emberMaterial != null) emberMaterial.color = new Color(1f, .62f, .25f, .75f);
-            for (int i = 0; i < emberQuads.Length; i++)
-            {
-                float ph = (elapsed * .11f + emberSeed[i]) % 1f;      // 0..1 rise cycle
-                float x = (Mathf.Sin(emberSeed[i] * 37.1f) * .5f) * halfW * 2f
-                    + Mathf.Sin(elapsed * .7f + i) * .25f;
-                float y = Mathf.Lerp(-1.6f, 1.6f, ph);
-                float fadeE = Mathf.Sin(ph * Mathf.PI);
-                float sz = .14f + .10f * ((i * 7) % 5) / 4f;
-                emberQuads[i].position = new Vector3(x, y, -0.2f);
-                emberQuads[i].rotation = Quaternion.identity;
-                emberQuads[i].localScale = new Vector3(sz * (.5f + fadeE), sz * (.5f + fadeE), 1f);
-            }
-        }
-
-        private void RelayoutPanels()
-        {
-            UpdateEmbers();
-            if (cam == null) return;
-            HeroSkillEffects.PanelMode = true;
-            foreach (Combatant f in units)
-            {
-                Vector3 p; float sz;
-                PanelSlot(f.side, f.slot, out p, out sz);
-                Vector3 arrive = p + new Vector3(0f, f.side == 0 ? -4f : 4f, 0f);
-                f.formationPosition = p; f.panelAnchor = p;
-                f.arrivalPosition = arrive; f.panelCardSize = sz;
-                if (introTime <= 0f && f.panelQuad != null)
-                    f.panelQuad.transform.localScale = new Vector3(sz, sz, 1f);
-            }
-        }
-
         private void Spawn(HeroDefinition hero, int side, int slot, int level, bool boss,
             int weaponLevel = 0, int armorLevel = 0, int stars = 1, string skin = "default")
         {
             bool front = slot < 3;
             Vector3 destination;
-            float panelCardSizeLocal = 2.2f;
-            if (PanelLayout)
-            {
-                // Card-battle wall per Khalid's reference (X-Hero style, his
-                // screenshot 15824735): three FULL-BLEED columns edge to edge,
-                // two rows reaching the top and bottom screen edges, a fanned
-                // tilt (cards rotate with the column), and the middle band
-                // left open for the scene and VFX. Sized to the design aspect
-                // so nothing clips on tall phones.
-                PanelSlot(side, slot, out destination, out panelCardSizeLocal);
-            }
-            else
-            {
             // 3v3 arena rows: three front, three back.
             float x = front ? (slot - 1) * 2.2f : (slot - 4) * 2.45f;
             float z = (front ? 1.6f : 3.9f) * (side == 0 ? -1f : 1f);
@@ -647,7 +508,6 @@ namespace MythicChronicles
             if (LiveArena)
                 destination = new Vector3((side == 0 ? -1f : 1f) * (front ? 3.25f : 6.15f),
                     1f, front ? (slot - 1) * 2.65f : (slot - 3.5f) * 3.25f);
-            }
             float tier = hero.rarity == Rarity.UR ? 1.30f :
                 hero.rarity == Rarity.SSR ? 1.20f :
                 hero.rarity == Rarity.SR ? 1.08f : 1f;
@@ -666,10 +526,7 @@ namespace MythicChronicles
                 armor = 9f + level * 1.3f + armorLevel * 2f + (hero.role == CombatRole.Tank ? 18f : 0f),
                 attackCd = .5f + slot * .09f, skillCd = 2.6f + slot * .4f,
                 formationPosition = destination,
-                panelCardSize = panelCardSizeLocal,
-                arrivalPosition = destination + (PanelLayout ?
-                    new Vector3(0f, side == 0 ? -4f : 4f, 0f) :
-                    LiveArena ? new Vector3(side == 0 ? -5f : 5f, 0f, 0f) :
+                arrivalPosition = destination + (LiveArena ? new Vector3(side == 0 ? -5f : 5f, 0f, 0f) :
                     new Vector3(0f, 0f, side == 0 ? -5f : 5f)),
                 panelAnchor = destination,
                 slot = slot
@@ -682,8 +539,6 @@ namespace MythicChronicles
             unit.model = unit.visual.gameObject;
             unit.model.transform.position = unit.arrivalPosition;
             unit.displayScale = unit.model.transform.localScale;
-            // In panel mode the hero art insets inside the card frame.
-            if (PanelLayout) unit.displayScale *= .80f;
             unit.model.transform.localScale = unit.displayScale * .001f;
             if (unit.visual.IsPlaceholder)
             {
@@ -696,132 +551,14 @@ namespace MythicChronicles
                 Collider emblemCollider = emblem.GetComponent<Collider>();
                 if (emblemCollider != null) Destroy(emblemCollider);
             }
-            unit.visual.Play(HeroAnimation.Entrance);
-            unit.visual.EntranceFX(hero.id);
-            if (PanelLayout)
+            // The comic screen draws the hero itself, so the arena figure stays hidden.
+            if (PanelLayout) unit.model.SetActive(false);
+            else
             {
-                if (panelAllyTex == null)
-                    panelAllyTex = Resources.Load<Texture2D>("Chronicles/UI/panel_battle_ally");
-                if (panelEnemyTex == null)
-                    panelEnemyTex = Resources.Load<Texture2D>("Chronicles/UI/panel_battle_enemy");
-                // Card face is the hero's full splash art (mock look: art
-                // fills the card edge-to-edge); the dark ornate panel texture
-                // is only a fallback when a hero has no portrait yet.
-                Texture2D cardArt = ChroniclesPortraitAssets.Static(hero.id);
-                Texture2D panelTex = cardArt != null ? cardArt
-                    : (side == 0 ? panelAllyTex : panelEnemyTex);
-                if (panelTex != null)
-                {
-                    int panelRow = slot / 3;
-                    int panelCol = slot % 3;
-                    float cardScale = unit.panelCardSize;
-                    GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                    quad.name = "Panel - " + hero.name;
-                    Collider quadCollider = quad.GetComponent<Collider>();
-                    if (quadCollider != null) Destroy(quadCollider);
-                    quad.transform.SetParent(transform);
-                    quad.transform.position = new Vector3(
-                        unit.panelAnchor.x, unit.panelAnchor.y,
-                        0.6f - panelRow * .02f - panelCol * .008f);
-                    quad.transform.localScale = new Vector3(cardScale, cardScale, 1f);
-                    Shader panelShader = ChroniclesShaders.FindAny(
-                        "Unlit/Texture", "Sprites/Default",
-                        "Universal Render Pipeline/Unlit");
-                    MeshRenderer panelRenderer = quad.GetComponent<MeshRenderer>();
-                    if (panelShader != null && panelRenderer != null)
-                    {
-                        var panelMaterial = new Material(panelShader);
-                        panelMaterial.mainTexture = panelTex;
-                        panelRenderer.material = panelMaterial;
-                    }
-                    quad.transform.rotation = Quaternion.Euler(-6f, 0f,
-                        (slot % 3 - 1) * 2.2f); // fanned tilt like the reference
-                    unit.panelQuad = quad;
-                    // Rarity-colored metallic frame behind the card, parented
-                    // to it so attack lunges move card and frame together.
-                    GameObject frame = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                    frame.name = "Panel Frame - " + hero.name;
-                    Collider frameCollider = frame.GetComponent<Collider>();
-                    if (frameCollider != null) Destroy(frameCollider);
-                    frame.transform.SetParent(quad.transform, false);
-                    frame.transform.localPosition = new Vector3(0f, 0f, .035f);
-                    frame.transform.localScale = new Vector3(1.07f, 1.07f, 1f);
-                    frame.transform.localRotation = Quaternion.identity;
-                    Shader frameShader = ChroniclesShaders.FindAny(
-                        "Sprites/Default", "Unlit/Transparent",
-                        "Universal Render Pipeline/Unlit");
-                    MeshRenderer frameRenderer = frame.GetComponent<MeshRenderer>();
-                    if (frameShader != null && frameRenderer != null)
-                    {
-                        var frameMaterial = new Material(frameShader);
-                        frameMaterial.mainTexture = PanelFrameTexture(hero.rarity);
-                        frameRenderer.material = frameMaterial;
-                    }
-                }
-                // The card face carries the art in panel mode; the 2D battle
-                // rig (cutout) would double the portrait, so it stays hidden.
-                if (unit.model != null) unit.model.SetActive(false);
+                unit.visual.Play(HeroAnimation.Entrance);
+                unit.visual.EntranceFX(hero.id);
             }
             units.Add(unit);
-        }
-
-        private static readonly System.Collections.Generic.Dictionary<Rarity, Texture2D>
-            panelFrameCache = new System.Collections.Generic.Dictionary<Rarity, Texture2D>();
-
-        private static Texture2D PanelFrameTexture(Rarity rarity)
-        {
-            Texture2D cached;
-            if (panelFrameCache.TryGetValue(rarity, out cached))
-                return cached;
-            Color col = PanelRarityColor(rarity);
-            col.a = 1f;
-            const int size = 96, border = 3, innerLine = 1;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            // Solid dark card center, no alpha dependence: renders as a card
-            // with a rarity border no matter which unlit shader the runtime has.
-            // Slim metallic frame: vertical sheen (bright top, darker bottom)
-            // with a darker inner hairline so the frame reads as metal edging,
-            // not a flat block of color.
-            Color center = new Color(.09f, .07f, .13f, 1f);
-            Color hairline = new Color(.03f, .025f, .05f, 1f);
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    bool edge = x < border || x >= size - border ||
-                        y < border || y >= size - border;
-                    if (edge)
-                    {
-                        float t = (float)y / (size - 1);
-                        float sheen = 1.12f - .5f * t;
-                        Color c = col * sheen;
-                        c.a = 1f;
-                        tex.SetPixel(x, y, c);
-                    }
-                    else if (x < border + innerLine || x >= size - border - innerLine ||
-                        y < border + innerLine || y >= size - border - innerLine)
-                    {
-                        tex.SetPixel(x, y, hairline);
-                    }
-                    else
-                    {
-                        tex.SetPixel(x, y, center);
-                    }
-                }
-            tex.Apply();
-            panelFrameCache[rarity] = tex;
-            return tex;
-        }
-
-        private static Color PanelRarityColor(Rarity rarity)
-        {
-            switch (rarity)
-            {
-                case Rarity.UR: return new Color(1f, .85f, .5f);
-                case Rarity.EX: return new Color(.9f, .55f, .9f);
-                case Rarity.SSR: return new Color(.86f, .66f, .28f);
-                case Rarity.SR: return new Color(.72f, .78f, .9f);
-                default: return new Color(.68f, .54f, .36f);
-            }
         }
 
         private static Texture2D arenaFloorTexture;
@@ -863,6 +600,7 @@ namespace MythicChronicles
         // headless captures.
         public void Tick(float frameDt, float unscaledDt)
         {
+            if (PanelLayout) { TickComic(frameDt, unscaledDt); return; }
             if (ended || Paused) return;
             float dt = LiveArena ? Mathf.Min(.05f, frameDt) * Speed : Mathf.Min(.05f, frameDt * Speed);
             if (hitStopT > 0f)
@@ -875,16 +613,6 @@ namespace MythicChronicles
             {
                 slowMoT -= unscaledDt;
                 if (slowMoT <= 0f) Time.timeScale = 1f;
-            }
-            if (PanelLayout && cam != null && cam.orthographic)
-            {
-                // Subtle pulse under an ultimate cut-in, ease back after.
-                // Keep it shallow: the card grid must never clip off-frame
-                // (a hard 4.35 zoom cut the enemy top row in half).
-                float targetSize = cutInUltimate && cutInTime < 1.75f &&
-                    !string.IsNullOrEmpty(cutInHero) ? 5.15f : 5.4f;
-                cam.orthographicSize = Mathf.Lerp(cam.orthographicSize, targetSize,
-                    Mathf.Clamp01(unscaledDt * 5f));
             }
             if (shakeT > 0f && cam != null)
             {
@@ -903,17 +631,6 @@ namespace MythicChronicles
                     float stagger = Mathf.Clamp01(t * 1.6f - (i % 5) * .12f);
                     f.model.transform.position = Vector3.Lerp(f.arrivalPosition, f.formationPosition, stagger);
                     f.model.transform.localScale = f.displayScale * Mathf.Max(.001f, stagger) * (f.boss ? 1.4f : 1f);
-                    if (PanelLayout && f.panelQuad != null)
-                    {
-                        // Card flip-in: smoothstep scale with a small overshoot
-                        // pop, staggered per card - the grid assembles like a
-                        // dealt hand instead of popping in at full size.
-                        float ease = stagger * stagger * (3f - 2f * stagger);
-                        float pop = 1f + Mathf.Sin(stagger * Mathf.PI) * .07f;
-                        float s = Mathf.Max(.001f, ease) * pop;
-                        f.panelQuad.transform.localScale = new Vector3(
-                            f.panelCardSize * s, f.panelCardSize * s, 1f);
-                    }
                     if (stagger >= 1f && !f.entered)
                     {
                         f.entered = true;
@@ -943,103 +660,6 @@ namespace MythicChronicles
             if (LiveArena) StepArena(dt);
             else StepTurns(dt);
 
-            Combatant upNext = null;
-            if (PanelLayout && impacts.Count == 0)
-            {
-                engine.FillUpcoming(upcoming, 1);
-                if (upcoming.Count > 0) upNext = bySlot[upcoming[0].slot];
-            }
-            if (PanelLayout)
-            {
-                RelayoutPanels();
-                foreach (Combatant f in units)
-                {
-                    if (f.panelQuad == null) continue;
-                    Vector3 home = f.panelAnchor;
-                    // Dead cards gray out and stay put; live cards lunge at
-                    // their target (card and frame move together).
-                    MeshRenderer cardRenderer = f.panelQuad.GetComponent<MeshRenderer>();
-                    if (cardRenderer != null && cardRenderer.material.HasProperty("_Color"))
-                        cardRenderer.material.color = f.Alive ? Color.white
-                            : new Color(.32f, .32f, .36f, 1f);
-                    if (!f.Alive)
-                    {
-                        // KO: sink, shrink a little and tilt over ~.6s, then rest greyed.
-                        f.koT = Mathf.Min(.6f, f.koT + dt);
-                        float ko = Mathf.SmoothStep(0f, 1f, f.koT / .6f);
-                        f.panelQuad.transform.position = new Vector3(
-                            home.x, home.y - .12f * ko, f.panelQuad.transform.position.z);
-                        float ks = f.panelCardSize * (1f - .08f * ko);
-                        f.panelQuad.transform.localScale = new Vector3(ks, ks, 1f);
-                        f.panelQuad.transform.localRotation = Quaternion.Euler(0f, 0f, (f.side == 0 ? 1f : -1f) * 6f * ko);
-                        if (f.model != null) f.model.transform.position = home;
-                        continue;
-                    }
-                    Vector3 pos = new Vector3(
-                        home.x, home.y, f.panelQuad.transform.position.z);
-                    if (f.lungeT > 0f && f.lungeTarget != null)
-                    {
-                        f.lungeT -= dt;
-                        float phase = 1f - Mathf.Max(0f, f.lungeT) / .36f;
-                        // Wind-up pull-back (first 30%), then a fast strike
-                        // toward the target with a slight scale punch.
-                        float swing = phase < .3f
-                            ? -.3f * Mathf.Sin(phase / .3f * Mathf.PI * .5f)
-                            : Mathf.Sin((phase - .3f) / .7f * Mathf.PI);
-                        Vector3 dir = f.lungeTarget.panelAnchor - f.panelAnchor;
-                        pos += dir.normalized * swing * .75f;
-                        float punch = 1f + .09f * Mathf.Max(0f, swing);
-                        f.panelQuad.transform.localScale = new Vector3(
-                            f.panelCardSize * punch, f.panelCardSize * punch, 1f);
-                    }
-                    // Cast pop: the caster swells with a glow-in, settles back.
-                    if (f.castPopT > 0f)
-                    {
-                        f.castPopT = Mathf.Max(0f, f.castPopT - dt);
-                        float cp = Mathf.Sin(Mathf.Clamp01(f.castPopT / .55f) * Mathf.PI);
-                        float cs = f.panelCardSize * (1f + .14f * cp);
-                        f.panelQuad.transform.localScale = new Vector3(cs, cs, 1f);
-                        pos.z -= .3f * cp;
-                    }
-                    // Hit reaction: brief red flash and jitter on the card.
-                    float flash = 0f;
-                    if (f.hitFlashT > 0f)
-                    {
-                        f.hitFlashT = Mathf.Max(0f, f.hitFlashT - dt);
-                        flash = f.hitFlashT / .22f;
-                        pos.x += Mathf.Sin(f.hitFlashT * 60f) * .07f * flash;
-                        pos += f.hitDir * .16f * flash * flash;
-                    }
-                    // Idle life: a slow breathing bob, phased per card, so the
-                    // lineup sways gently instead of sitting frozen.
-                    if (f.lungeT <= 0f && f.hitFlashT <= 0f)
-                        pos.y += Mathf.Sin(elapsed * 1.35f +
-                            f.panelAnchor.x * 1.1f + f.side * 1.7f) * .035f;
-                    // Anticipation: the hero about to act breathes a warm glow and
-                    // grows slightly, so the next turn is readable before it fires.
-                    float upGlow = 0f;
-                    if (f == upNext && f.lungeT <= 0f && f.castPopT <= 0f && !Immobile(f))
-                    {
-                        upGlow = .5f + .5f * Mathf.Sin(elapsed * 9f);
-                        float us = f.panelCardSize * (1f + .05f * upGlow);
-                        f.panelQuad.transform.localScale = new Vector3(us, us, 1f);
-                    }
-                    if (cardRenderer != null && cardRenderer.material.HasProperty("_Color"))
-                    {
-                        Color cardTint = Color.Lerp(
-                            Color.white, new Color(1f, .5f, .45f, 1f), flash * .85f);
-                        if (upGlow > 0f)
-                            cardTint = Color.Lerp(cardTint, new Color(1f, .95f, .6f, 1f), .6f * upGlow);
-                        cardRenderer.material.color = cardTint;
-                    }
-                    f.panelQuad.transform.position = pos;
-                    // The hidden rig stays the logical anchor for projectiles
-                    // and damage popups.
-                    if (f.model != null)
-                        f.model.transform.position = pos;
-                }
-            }
-
             for (int i = popups.Count - 1; i >= 0; i--)
             {
                 popups[i].remaining -= dt;
@@ -1052,19 +672,27 @@ namespace MythicChronicles
                 engine.Finished && impacts.Count == 0;
             if (over)
             {
-                ended = true;
                 float left = 0f, right = 0f;
                 foreach (var unit in units)
                 {
                     if (unit.side == 0) left += unit.hp / unit.maxHp;
                     else right += unit.hp / unit.maxHp;
                 }
-                bool won = LiveArena ? playerAlive && (!enemyAlive || left > right) : engine.Team0Leads;
-                foreach (Combatant unit in units)
-                    if (unit.Alive && unit.side == (won ? 0 : 1))
-                        unit.visual.Play(HeroAnimation.Victory);
-                if (finished != null) finished(won);
+                Finish(LiveArena ? playerAlive && (!enemyAlive || left > right) : engine.Team0Leads);
             }
+        }
+
+        private void Finish(bool won)
+        {
+            ended = true;
+            foreach (Combatant unit in units)
+                if (unit.Alive && unit.side == (won ? 0 : 1)) Pose(unit, HeroAnimation.Victory);
+            if (finished != null) finished(won);
+        }
+
+        private void Pose(Combatant f, HeroAnimation animation)
+        {
+            if (!PanelLayout) f.visual.Play(animation);
         }
 
         // ---- Turn battles (every mode except live practice). ChroniclesTurnEngine
@@ -1160,18 +788,6 @@ namespace MythicChronicles
             return Mathf.Max(20f, v);
         }
 
-        public struct TurnEntry { public string heroId; public int side; public int speed; }
-
-        // The next count actors at current speeds, running on into the next round.
-        public void FillTurnOrder(List<TurnEntry> output, int count)
-        {
-            output.Clear();
-            if (engine == null) return;
-            engine.FillUpcoming(upcoming, count);
-            foreach (TurnUnit u in upcoming)
-                output.Add(new TurnEntry { heroId = u.heroId, side = u.team, speed = u.Speed });
-        }
-
         public int AlliesAlive { get { int n = 0; foreach (Combatant u in units) if (u.side == 0 && u.Alive) n++; return n; } }
         public int AlliesTotal { get { int n = 0; foreach (Combatant u in units) if (u.side == 0) n++; return n; } }
         public int RoundNumber { get { return engine == null ? 1 : engine.RoundNumber; } }
@@ -1183,7 +799,8 @@ namespace MythicChronicles
             turnEvents.Clear();
             TurnPlan plan = engine.TakeTurn(turnEvents);
             if (plan == null) return;
-            if (engine.RoundNumber != round && bannerT >= 2.2f)
+            bool newRound = engine.RoundNumber != round;
+            if (newRound && (PanelLayout || bannerT >= 2.2f))
             {
                 bannerText = "ROUND " + engine.RoundNumber;
                 bannerT = 0f;
@@ -1191,7 +808,13 @@ namespace MythicChronicles
             Combatant actor = bySlot[plan.actor.slot];
             float impact = .1f, gap = .45f;
             // A hero whose burn finished them never gets to act.
-            if (plan.actor.Alive)
+            bool acts = plan.actor.Alive;
+            if (PanelLayout) ShowTurn(plan, acts, newRound, out impact, out gap);
+            if (acts && PanelLayout)
+            {
+                if (plan.kind == TurnActionKind.Skip) Floating("TURN LOST", actor, new Color(.8f, .8f, 1f));
+            }
+            else if (acts)
             {
                 Combatant target = plan.targets.Count > 0 ? bySlot[plan.targets[0].slot] : null;
                 switch (plan.kind)
@@ -1201,7 +824,6 @@ namespace MythicChronicles
                         break;
                     case TurnActionKind.Basic:
                         actor.visual.Play(HeroAnimation.Attack);
-                        if (PanelLayout) { actor.lungeT = .36f; actor.lungeTarget = target; }
                         impact = .22f; gap = .6f;
                         break;
                     default:
@@ -1213,8 +835,12 @@ namespace MythicChronicles
             }
             float at = turnClock + impact;
             int lastStruck = -1;
+            bool opening = PanelLayout;
             foreach (TurnEvent e in turnEvents)
             {
+                // Burn ticks as the turn opens, before the hero moves.
+                opening &= e.source < 0;
+                if (opening) { impacts.Enqueue(new Impact { at = turnClock + .05f, hit = e }); continue; }
                 if (e.kind == TurnEventKind.Damage || e.kind == TurnEventKind.Dodge)
                 {
                     // Repeated strikes on one hero land one after the other.
@@ -1232,7 +858,6 @@ namespace MythicChronicles
             bool ultimate = plan.kind == TurnActionKind.Ultimate;
             string name = ultimate ? kit.ultimateName : kit.skillName;
             actor.visual.Play(ultimate || actor.boss ? HeroAnimation.Ultimate : HeroAnimation.Skill);
-            actor.castPopT = ultimate ? .8f : .55f;
             if (ultimate || actor.boss) CutIn(actor, name, ultimate);
             HeroSkillEffects.Play(actor.hero, ultimate || actor.boss, actor.model.transform,
                 target == null ? null : target.model.transform);
@@ -1280,8 +905,8 @@ namespace MythicChronicles
                         source == target ? Color.yellow : Color.green);
                     break;
                 case TurnEventKind.Defeat:
-                    target.visual.Play(HeroAnimation.Death);
-                    hitStopT = Mathf.Max(hitStopT, .32f);
+                    Pose(target, HeroAnimation.Death);
+                    hitStopT = Mathf.Max(hitStopT, PanelLayout ? .1f : .32f);
                     if (target.visual.IsPlaceholder) target.model.SetActive(false);
                     break;
             }
@@ -1291,13 +916,14 @@ namespace MythicChronicles
         {
             target.hp -= e.amount;
             target.shield -= e.blocked;
-            target.visual.Play(HeroAnimation.Hit);
+            Pose(target, HeroAnimation.Hit);
             bool heavy = e.critical || e.amount >= target.maxHp * .22f;
-            if (e.amount > 0)
+            if (PanelLayout)
             {
-                target.hitFlashT = .22f;
-                Vector3 push = source == null ? Vector3.zero : target.panelAnchor - source.panelAnchor;
-                target.hitDir = push.sqrMagnitude > .0001f ? push.normalized : Vector3.zero;
+                bool ultimate = comic.cast.Ultimate && source != null;
+                comic.cards[e.target].shock = 1f;
+                comic.shake = Mathf.Max(comic.shake, ultimate ? 1f : e.critical ? .55f : heavy ? .4f : 0f);
+                if (ultimate) hitStopT = Mathf.Max(hitStopT, .07f);
             }
             if (source != null)
             {
@@ -1313,7 +939,8 @@ namespace MythicChronicles
             if (e.amount == 0 && e.blocked > 0) Floating("BLOCK", target, Color.cyan);
             else Floating((e.critical ? "CRIT -" : "-") + e.amount, target,
                 e.critical ? new Color(1f, .84f, .2f) :
-                source == null ? new Color(1f, .5f, .2f) : new Color(1f, .72f, .54f), e.critical);
+                source == null ? new Color(1f, .5f, .2f) : new Color(1f, .72f, .54f),
+                e.critical || PanelLayout && comic.cast.Ultimate && source != null);
             if (ChroniclesAudioDirector.Instance != null)
                 ChroniclesAudioDirector.Instance.PlayEffect(heavy ? "hit_heavy" : "hit");
         }
@@ -1337,15 +964,6 @@ namespace MythicChronicles
 
         private static readonly string[] StatusTags =
             { "BURN", "STUN", "STONE", "MUTE", "SLOW", "FAST", "CURSE", "RALLY", "TAUNT" };
-
-        private static string StatusLine(Combatant f)
-        {
-            string line = "";
-            if (f.rules == null) return line;
-            for (int i = 0; i < StatusTags.Length; i++)
-                if (f.rules.Has((TurnStatus)i)) line += (line.Length > 0 ? " " : "") + StatusTags[i];
-            return line;
-        }
 
         private void ResolveBasic(Combatant actor, Combatant target)
         {
@@ -1665,18 +1283,19 @@ namespace MythicChronicles
 
         private void Floating(string message, Combatant target, Color color, bool big = false)
         {
+            if (PanelLayout) { PopOnCard(message, target, color, big); return; }
             if (popups.Count >= (LiveArena ? 12 : 22)) popups.RemoveAt(0);
             // Stack simultaneous popups on one card so hits never print over each other.
             int stack = 0;
             Vector3 labelOrigin = LiveArena ? target.model.transform.position : target.panelAnchor;
-            if (PanelLayout || LiveArena)
+            if (LiveArena)
                 for (int pi = 0; pi < popups.Count; pi++)
                     if (popups[pi].remaining > .35f &&
                         (popups[pi].anchor - labelOrigin).sqrMagnitude < (LiveArena ? 1.1f : .0001f)) stack++;
             if (LiveArena && stack >= 2 && !big) return;
             popups.Add(new FloatingText { text = message, color = color, big = big, remaining = .9f,
                 anchor = labelOrigin,
-                world = PanelLayout ? target.panelAnchor + new Vector3(0f, target.panelCardSize * (.1f - .16f * Mathf.Min(stack, 2)), -.5f) : target.model.transform.position + Vector3.up * (1.6f + .65f * Mathf.Min(2, stack)) });
+                world = target.model.transform.position + Vector3.up * (1.6f + .65f * Mathf.Min(2, stack)) });
         }
 
         // Passive strength scales with rarity: SR is baseline, R weaker,
@@ -1773,15 +1392,6 @@ namespace MythicChronicles
                 attacker != null && attacker.side == 0)
                 raidDamage += actualDamage;
             defender.hp = Mathf.Max(0f, defender.hp - actualDamage);
-            if (actualDamage > 0f)
-            {
-                defender.hitFlashT = .22f;
-                if (attacker != null)
-                {
-                    Vector3 kd = defender.panelAnchor - attacker.panelAnchor;
-                    defender.hitDir = kd.sqrMagnitude > .0001f ? kd.normalized : Vector3.zero;
-                }
-            }
             if (attacker != null) attacker.dealt += actualDamage;
             defender.energy = Mathf.Min(100f, defender.energy + actualDamage * .09f);
             if (crit)
@@ -1891,7 +1501,6 @@ namespace MythicChronicles
             actor.energy = Mathf.Min(100f, actor.energy + 9f);
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
-            actor.castPopT = .55f;
             HeroSkillEffects.Play(actor.hero, false,
                 actor.model.transform, target == null ? null : target.model.transform);
             CastEffect(actor, target, kit.skill, kit.skillPower * actor.skillFactor, false);
@@ -1926,7 +1535,6 @@ namespace MythicChronicles
         {
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
-            actor.castPopT = .8f;
             CutIn(actor, kit != null ? kit.ultimateName : string.Empty, true);
             HeroSkillEffects.Play(actor.hero, true,
                 actor.model.transform, target == null ? null : target.model.transform);
@@ -2097,121 +1705,12 @@ namespace MythicChronicles
             output.Sort((a, b) => b.amount.CompareTo(a.amount));
         }
 
-        private GUIStyle badgeStyle, statusStyle;
-
         public void DrawWorldLabels(float uiScale)
         {
             if (cam == null || introTime > 0) return;
             foreach (var unit in units)
             {
                 if (!unit.Alive) continue;
-                if (PanelLayout)
-                {
-                    // Bars overlay the card's bottom edge like the approved
-                    // mock: LV badge bottom-left, HP + energy bars across the
-                    // card width.
-                    Vector3 anchor = cam.WorldToScreenPoint(
-                        unit.panelAnchor + new Vector3(0f, -(unit.panelCardSize * .5f - .04f), 0f));
-                    if (anchor.z <= 0f) continue;
-                    float px = anchor.x / uiScale, py = (Screen.height - anchor.y) / uiScale;
-                    float halfW = cam.orthographicSize * cam.aspect;
-                    float cardPx = unit.panelCardSize / (2f * halfW) * (Screen.width / uiScale);
-                    float barW = cardPx * .66f;
-                    float barX = px - cardPx * .5f + cardPx * .22f;
-                    // Illustrated plate behind the bars (Khalid: art, not flat plates)
-                    Texture2D plate = OrnateGuiSkin.Art("bar_plate");
-                    if (plate != null)
-                        GUI.DrawTexture(new Rect(px - cardPx * .5f - 2f, py - 21f, cardPx + 4f, 38f), plate);
-                    {
-                        // Thin rarity-colored frame around the whole card (our own style).
-                        Color fc = ChroniclesGame.RarityFrameColor(unit.hero.rarity);
-                        fc.a = .9f; GUI.color = fc;
-                        float fx = px - cardPx * .5f, fy = py - cardPx + 4f, fw = cardPx, fh = cardPx - 4f;
-                        if (unit.panelQuad != null)
-                        {
-                            // Follow the card (lunge, hit shake) so the frame never detaches.
-                            Vector3 qp = cam.WorldToScreenPoint(unit.panelQuad.transform.position);
-                            fx = qp.x / uiScale - cardPx * .5f;
-                            fy = (Screen.height - qp.y) / uiScale - cardPx * .5f + 2f;
-                            fh = cardPx - 4f;
-                        }
-                        GUI.DrawTexture(new Rect(fx, fy, fw, 2f), Texture2D.whiteTexture);
-                        GUI.DrawTexture(new Rect(fx, fy + fh - 2f, fw, 2f), Texture2D.whiteTexture);
-                        GUI.DrawTexture(new Rect(fx, fy, 2f, fh), Texture2D.whiteTexture);
-                        GUI.DrawTexture(new Rect(fx + fw - 2f, fy, 2f, fh), Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                    }
-                    // level badge: rarity-colored ring circle + number
-                    Color rarity = ChroniclesGame.RarityFrameColor(unit.hero.rarity);
-                    Texture2D badgeRing = OrnateGuiSkin.Frame(
-                        "panel-badge-" + unit.side + "-" + (int)unit.hero.rarity,
-                        rarity, new Color(.08f, .06f, .12f, .95f), 28, 3);
-                    if (badgeRing != null)
-                        GUI.DrawTexture(new Rect(px - cardPx * .5f - 1f, py - 22f, 28f, 28f), badgeRing);
-                    if (badgeStyle == null)
-                    {
-                        badgeStyle = new GUIStyle(GUI.skin.label);
-                        badgeStyle.fontSize = 14; badgeStyle.fontStyle = FontStyle.Bold;
-                        badgeStyle.alignment = TextAnchor.MiddleCenter;
-                        badgeStyle.padding = new RectOffset(0, 0, 0, 0);
-                        badgeStyle.margin = new RectOffset(0, 0, 0, 0);
-                        badgeStyle.wordWrap = false; badgeStyle.clipping = TextClipping.Overflow;
-                        badgeStyle.normal.textColor = new Color(1f, .96f, .82f);
-                    }
-                    GUI.color = Color.white;
-                    GUI.Label(new Rect(px - cardPx * .5f - 1f, py - 22f, 28f, 28f), unit.level.ToString(), badgeStyle);
-                    // Inset dark channels, then enamel gradient fills with
-                    // rounded caps - art bars, not flat color strips.
-                    Texture2D channel = OrnateGuiSkin.BarChannel("panel-bar-channel");
-                    if (channel != null)
-                    {
-                        GUI.color = Color.white;
-                        GUI.DrawTexture(new Rect(barX - 1f, py - 15f, barW + 2f, 12f), channel);
-                        GUI.DrawTexture(new Rect(barX - 1f, py - 2f, barW + 2f, 8f), channel);
-                    }
-                    Color hpColor = unit.side == 0
-                        ? new Color(.28f, .82f, .34f)
-                        : new Color(.92f, .26f, .20f);
-                    GUI.color = Color.white;
-                    GUI.DrawTexture(new Rect(barX, py - 14f,
-                        barW * Mathf.Clamp01(unit.hp / unit.maxHp), 10f),
-                        OrnateGuiSkin.StatBar(unit.side == 0 ? "hp-ally" : "hp-enemy", hpColor));
-                    if (unit.shield > 0f)
-                    {
-                        GUI.color = new Color(.45f, .95f, 1f, .95f);
-                        GUI.DrawTexture(new Rect(barX, py - 16f,
-                            barW * Mathf.Clamp01(unit.shield / unit.maxHp), 4f), Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                    }
-                    string statusLine = StatusLine(unit);
-                    if (statusLine.Length > 0)
-                    {
-                        if (statusStyle == null)
-                            statusStyle = new GUIStyle(badgeStyle) { fontSize = 11 };
-                        Rect statusRect = new Rect(px - cardPx * .5f + 2f, py - 40f, cardPx - 4f, 16f);
-                        // Several statuses at once shrink to stay on the card.
-                        float statusWidth = statusStyle.CalcSize(new GUIContent(statusLine)).x;
-                        int fontSize = statusStyle.fontSize;
-                        if (statusWidth > statusRect.width)
-                            statusStyle.fontSize = Mathf.Max(7, Mathf.FloorToInt(fontSize * statusRect.width / statusWidth));
-                        GUI.color = new Color(.04f, .03f, .08f, .8f);
-                        GUI.DrawTexture(statusRect, Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                        GUI.Label(statusRect, statusLine, statusStyle);
-                        statusStyle.fontSize = fontSize;
-                    }
-                    // Energy: gold enamel; a pulsing ready-glow when the
-                    // ultimate is charged (professional gacha "ult ready" cue).
-                    if (unit.energy >= 100f)
-                        OrnateGuiSkin.PulseGlow(new Rect(barX - 2f, py - 4f, barW + 4f, 11f),
-                            new Color(1f, .85f, .3f), 3.2f);
-                    GUI.color = Color.white;
-                    GUI.DrawTexture(new Rect(barX, py - 1f,
-                        barW * Mathf.Clamp01(unit.energy / 100f), 6f),
-                        OrnateGuiSkin.StatBar("energy-gold", new Color(1f, .76f, .22f)));
-                    GUI.color = Color.white;
-                    continue;
-                }
                 Vector3 point = cam.WorldToScreenPoint(unit.model.transform.position + Vector3.up * 2f);
                 if (point.z <= 0f) continue;
                 float x = point.x / uiScale - 38f;
@@ -2250,31 +1749,15 @@ namespace MythicChronicles
                 if (point.z <= 0f) continue;
                 if (popupBigStyle == null)
                 {
-                    popupBigStyle = new GUIStyle(GUI.skin.label) { fontSize = PanelLayout ? 28 : 26, fontStyle = FontStyle.BoldAndItalic, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
-                    popupSmallStyle = new GUIStyle(GUI.skin.label) { fontSize = PanelLayout ? 28 : 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
+                    popupBigStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.BoldAndItalic, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
+                    popupSmallStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow };
                 }
                 GUIStyle st = popup.big ? popupBigStyle : popupSmallStyle;
-                if (PanelLayout)
-                {
-                    // Long skill names shrink to one card width so neighbours never touch.
-                    float tw = st.CalcSize(new GUIContent(popup.text)).x;
-                    if (tw > 150f)
-                    {
-                        st = new GUIStyle(st);
-                        st.fontSize = Mathf.Max(14, Mathf.FloorToInt(st.fontSize * 150f / tw));
-                    }
-                }
                 float life = Mathf.Clamp01(popup.remaining / .9f);
                 float alpha = Mathf.Clamp01(life * 3f);
                 float pop = 1f + Mathf.Max(0f, life - .75f) * 2.4f;   // quick pop-in
-                float w = popup.big ? 320f : 140f, h = popup.big ? (PanelLayout ? 64f : 52f) : (PanelLayout ? 44f : 34f);
+                float w = popup.big ? 320f : 140f, h = popup.big ? 52f : 34f;
                 float cx = point.x / uiScale, cy = (Screen.height - point.y) / uiScale;
-                if (PanelLayout)
-                {
-                    // Keep long skill names inside the card walls (left of the rail).
-                    float halfText = Mathf.Min(220f, st.CalcSize(new GUIContent(popup.text)).x * .5f * pop + 6f);
-                    cx = Mathf.Clamp(cx, halfText + 4f, (540f - RailPx) - halfText - 4f);
-                }
                 Matrix4x4 oldM = GUI.matrix;
                 GUIUtility.ScaleAroundPivot(new Vector2(pop, pop), new Vector2(cx, cy));
                 Rect r = new Rect(cx - w * .5f, cy - h * .5f, w, h);

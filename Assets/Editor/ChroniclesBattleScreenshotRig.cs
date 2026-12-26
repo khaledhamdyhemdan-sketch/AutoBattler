@@ -20,20 +20,80 @@ namespace MythicChronicles.EditorTools
             EditorApplication.Exit(shots >= 5 ? 0 : 1);
         }
 
-        // Writes battle_stage1_*.png frames (arena view) plus
-        // battle_panel_stage1_*.png frames (panel view, the default battle
-        // presentation) and returns how many were captured. Does not exit the
-        // editor, so sibling rigs can run in the same session.
+        // Writes battle_stage1_*.png (arena view) and battle_panel_*.png (comic
+        // screen, the default) and returns how many were captured. Does not exit
+        // the editor, so sibling rigs can run in the same session.
         public static int CaptureFrames()
         {
             string outDir = Path.Combine(Directory.GetCurrentDirectory(), "vfx-captures");
             Directory.CreateDirectory(outDir);
-            int shots = CaptureFrames("battle_stage1_", false, outDir);
-            shots += CaptureFrames("battle_panel_stage1_", true, outDir);
+            int shots = CaptureArena(outDir);
+            shots += CaptureComic("battle_panel_stage1_", 1, WorldsCatalog.StartingHeroes, outDir);
+            // High rarity heroes with painted ultimates, against a chapter guardian.
+            shots += CaptureComic("battle_panel_gods_", 20, new[] { "ra", "hades", "athena", "isis", "thor", "nyx" }, outDir);
             return shots;
         }
 
-        private static int CaptureFrames(string prefix, bool panel, string outDir)
+        // Plays a battle on the comic screen and captures its telling moments: the
+        // opening, then a basic attack, skill and ultimate in flight and landing.
+        private static int CaptureComic(string prefix, int stageId, IEnumerable<string> heroes, string outDir)
+        {
+            var squad = new List<OwnedHero>();
+            foreach (string id in heroes) squad.Add(new OwnedHero { id = id, level = 12, stars = 1 });
+            var battleGo = new GameObject("battle capture");
+            ChroniclesBattle battle = battleGo.AddComponent<ChroniclesBattle>();
+            battle.PanelLayout = true;
+            battle.Seed = 7;
+            battle.Initialize(WorldsCatalog.GetStage(stageId), squad, new PlayerSave(), won => { });
+            Camera cam = battleGo.GetComponentInChildren<Camera>();
+            // A tall phone, 1080x2400 at half size.
+            RenderTexture rt = new RenderTexture(540, 1200, 24);
+            cam.aspect = rt.width / (float)rt.height;
+            var taken = new HashSet<string>();
+            int shots = 0, ultimates = 0;
+            float was = 0f;
+            const float step = 1f / 30f;
+            for (int frame = 0; frame < 6000 && !battle.Complete && shots < 12; frame++)
+            {
+                battle.Tick(step, step);
+                string moment = null;
+                ComicCast cast = battle.ComicCast;
+                if (frame == 28) moment = "intro";
+                if (cast.time < was && cast.Ultimate) ultimates++;
+                was = cast.time;
+                if (cast.actor >= 0 && cast.kind != TurnActionKind.Skip)
+                {
+                    float left = cast.impact - cast.time;
+                    string name = cast.kind.ToString().ToLowerInvariant() + (cast.Ultimate ? ultimates.ToString() : "");
+                    if (cast.Ultimate && left < .75f && left > .5f) moment = name + "_art";
+                    else if (left < .16f && left > 0f) moment = name + "_flight";
+                    else if (left < -.12f && left > -.3f) moment = name + "_hit";
+                }
+                if (moment == null || !taken.Add(moment)) continue;
+                Save(cam, rt, Path.Combine(outDir, prefix + shots.ToString("00") + "_" + moment + ".png"));
+                shots++;
+            }
+            rt.Release();
+            Object.DestroyImmediate(battleGo);
+            Debug.Log("BattleScreenshotRig: wrote " + shots + " comic frames for " + prefix);
+            return shots;
+        }
+
+        private static void Save(Camera cam, RenderTexture rt, string path)
+        {
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            Texture2D png = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            png.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            png.Apply();
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            File.WriteAllBytes(path, png.EncodeToPNG());
+            Object.DestroyImmediate(png);
+        }
+
+        private static int CaptureArena(string outDir)
         {
             // Batchmode has no player loop, so MonoBehaviour Updates never run:
             // skill FX spawned by earlier captures (the rarity VFX demos share
@@ -51,7 +111,6 @@ namespace MythicChronicles.EditorTools
 
             var battleGo = new GameObject("battle capture");
             ChroniclesBattle battle = battleGo.AddComponent<ChroniclesBattle>();
-            battle.PanelLayout = panel;
             battle.Initialize(stage, squad, new PlayerSave(), won => { });
 
             Camera cam = null;
@@ -99,18 +158,8 @@ namespace MythicChronicles.EditorTools
                 t += .05f;
                 guard++;
                 if (t + 1e-4f < captureAt[shot]) continue;
-                cam.targetTexture = rt;
-                cam.Render();
-                RenderTexture.active = rt;
-                Texture2D png = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-                png.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-                png.Apply();
-                RenderTexture.active = null;
-                cam.targetTexture = null;
-                File.WriteAllBytes(Path.Combine(outDir,
-                    prefix + "t" + captureAt[shot].ToString("0.0") + "s.png"),
-                    png.EncodeToPNG());
-                Object.DestroyImmediate(png);
+                Save(cam, rt, Path.Combine(outDir,
+                    "battle_stage1_t" + captureAt[shot].ToString("0.0") + "s.png"));
                 shot++;
             }
             rt.Release();

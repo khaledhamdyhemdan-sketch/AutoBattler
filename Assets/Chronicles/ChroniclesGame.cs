@@ -3284,13 +3284,16 @@ namespace MythicChronicles
                 if (battle.DrawArenaControls()) EndLivePractice("Practice ended");
                 return;
             }
-            battle.DrawWorldLabels(scale);
             if (battle.PanelLayout)
             {
-                // Panel mode keeps the stage title off the panel wall.
+                if (battle.DrawComicControls())
+                {
+                    CleanupBattle();
+                    page = Page.Formation;
+                }
+                return;
             }
-            else
-            {
+            battle.DrawWorldLabels(scale);
             OrnateGuiSkin.Bar(new Rect(12, 22, 516, 106));
             GUI.Label(new Rect(20, 29, 500, 45),
                 inArenaTraining ? "ARENA TRAINING • NPC OPPONENT" :
@@ -3313,139 +3316,6 @@ namespace MythicChronicles
                 "ROUND " + battle.RoundNumber + " / " + ChroniclesTurnSetups.MaxRounds +
                 (inRaid ? "   •   BOSS DAMAGE " + battle.RaidDamageScore : ""),
                 subtitle);
-            }
-            if (battle.PanelLayout)
-            {
-                {
-                    // Blue frames: right rail column down the full edge, plus one
-                    // frame around each card wall (layout idea from Khalid's reference).
-                    Color blueEdge = new Color(.35f, .65f, 1f, 1f);
-                    Color navy = new Color(.03f, .07f, .2f, .94f);
-                    GUI.color = navy;
-                    GUI.DrawTexture(new Rect(540f - ChroniclesBattle.RailPx, 0f, ChroniclesBattle.RailPx, 960f), Texture2D.whiteTexture);
-                    GUI.color = blueEdge;
-                    GUI.DrawTexture(new Rect(540f - ChroniclesBattle.RailPx - 2f, 0f, 3f, 960f), Texture2D.whiteTexture);
-                    for (int fs = 0; fs < 2; fs++)
-                    {
-                        Rect fb = battle.PanelBlockGui(fs);
-                        GUI.DrawTexture(new Rect(fb.x, fb.y, fb.width, 3f), Texture2D.whiteTexture);
-                        GUI.DrawTexture(new Rect(fb.x, fb.yMax - 3f, fb.width, 3f), Texture2D.whiteTexture);
-                        GUI.DrawTexture(new Rect(fb.x, fb.y, 3f, fb.height), Texture2D.whiteTexture);
-                    }
-                    // Diamond caps at both ends of the rail (our own shape, not copied art).
-                    Matrix4x4 capM = GUI.matrix;
-                    float capX = 540f - ChroniclesBattle.RailPx * .5f;
-                    float[] capY = { 934f, 214f };
-                    for (int ci = 0; ci < capY.Length; ci++)
-                    {
-                        GUIUtility.RotateAroundPivot(45f, new Vector2(capX, capY[ci]));
-                        GUI.color = blueEdge;
-                        GUI.DrawTexture(new Rect(capX - 10f, capY[ci] - 10f, 20f, 20f), Texture2D.whiteTexture);
-                        GUI.color = new Color(.1f, .25f, .6f, 1f);
-                        GUI.DrawTexture(new Rect(capX - 7f, capY[ci] - 7f, 14f, 14f), Texture2D.whiteTexture);
-                        GUI.matrix = capM;
-                    }
-                    GUI.color = Color.white;
-                }
-                // Right rail: speed, fast-forward, timer, damage meter (panel layout).
-                {
-                    GUIStyle rs = new GUIStyle(subtitle);
-                    rs.fontSize = 11; rs.fontStyle = FontStyle.Bold; rs.alignment = TextAnchor.MiddleCenter;
-                    rs.padding = new RectOffset(0, 0, 0, 0); rs.wordWrap = false; rs.clipping = TextClipping.Overflow;
-                    rs.normal.textColor = new Color(.7f, .85f, 1f);
-                    GUI.Label(new Rect(478, 8, 62, 16), "ROUND", rs);
-                    rs.fontSize = 22; rs.normal.textColor = Color.white;
-                    GUI.Label(new Rect(478, 24, 62, 32), battle.RoundNumber.ToString(), rs);
-                }
-                if (GUI.Button(new Rect(486, 66, 52, 46), "x" + battle.Speed,
-                    OrnateGuiSkin.ButtonStyle(false)))
-                    battle.Speed = battle.Speed >= 2f ? 1f : 2f;
-                if (GUI.Button(new Rect(486, 150, 52, 46), ">>",
-                    OrnateGuiSkin.ButtonStyle(false)))
-                    battle.Speed = 8f;
-                Texture2D railPlate = OrnateGuiSkin.Art("bar_plate");
-                if (railPlate != null)
-                {
-                    Color railC = battle.RoundsLeft < 3 ?
-                        new Color(.42f, .1f, .1f, .95f) : new Color(.14f, .12f, .26f, .95f);
-                    GUI.color = railC;
-                    GUI.DrawTexture(new Rect(478, 236, 62, 44),
-                        railPlate, ScaleMode.StretchToFill);
-                    GUI.DrawTexture(new Rect(478, 326, 62, 34),
-                        railPlate, ScaleMode.StretchToFill);
-                    GUI.color = Color.white;
-                }
-                GUI.Label(new Rect(482, 240, 58, 40),
-                    "of " + ChroniclesTurnSetups.MaxRounds, subtitle);
-                GUI.Label(new Rect(482, 330, 58, 30), "DMG", subtitle);
-                battle.FillDamageMeter(damageMeterScratch);
-                int shown = 0;
-                foreach (var entry in damageMeterScratch)
-                {
-                    if (shown >= 3) break;
-                    GUI.Label(new Rect(482, 356 + shown * 30, 58, 28),
-                        (entry.amount >= 1000 ?
-                            (entry.amount / 1000).ToString() + "K" :
-                            entry.amount.ToString()), subtitle);
-                    shown++;
-                }
-                {
-                    // Turn order: the next four actors, blue = ours, red = enemy.
-                    var turnScratch = new System.Collections.Generic.List<ChroniclesBattle.TurnEntry>();
-                    battle.FillTurnOrder(turnScratch, 4);
-                    GUIStyle turnLabel = new GUIStyle(tiny);
-                    turnLabel.fontSize = 12; turnLabel.fontStyle = FontStyle.Bold;
-                    turnLabel.padding = new RectOffset(0, 0, 0, 0); turnLabel.margin = new RectOffset(0, 0, 0, 0);
-                    turnLabel.clipping = TextClipping.Overflow; turnLabel.wordWrap = false;
-                    turnLabel.normal.textColor = Color.white;
-                    turnLabel.alignment = TextAnchor.MiddleCenter;
-                    {
-                        // Blue frame around the whole turn-order strip.
-                        Rect fr = new Rect(477, 470, 63, 88);
-                        GUI.color = new Color(.35f, .65f, 1f, 1f);
-                        GUI.DrawTexture(fr, Texture2D.whiteTexture);
-                        GUI.color = new Color(.03f, .07f, .2f, 1f);
-                        GUI.DrawTexture(new Rect(fr.x + 2, fr.y + 2, fr.width - 4, fr.height - 4), Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                    }
-                    GUI.Label(new Rect(478, 473, 62, 18), "NEXT", turnLabel);
-                    for (int ti = 0; ti < turnScratch.Count; ti++)
-                    {
-                        Rect chipR = new Rect(481 + (ti % 2) * 29, 493 + (ti / 2) * 30, 27, 26);
-                        GUI.color = turnScratch[ti].side == 0 ?
-                            new Color(.04f, .16f, .55f, 1f) : new Color(.5f, .04f, .04f, 1f);
-                        GUI.DrawTexture(chipR, Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                        HeroDefinition th = WorldsCatalog.FindHero(turnScratch[ti].heroId);
-                        if (th != null)
-                            ChroniclesHeroPortrait.Draw(th.id,
-                                new Rect(chipR.x + 2, chipR.y + 2,
-                                    chipR.width - 4, chipR.height - 4), false);
-                        else
-                            GUI.Label(chipR, turnScratch[ti].heroId.Length >= 2 ?
-                                turnScratch[ti].heroId.Substring(0, 2).ToUpperInvariant() :
-                                "?", turnLabel);
-                        // Current speed, so a haste or slow is visible in the order.
-                        Rect speedR = new Rect(chipR.x, chipR.yMax - 11, chipR.width, 11);
-                        GUI.color = new Color(0f, 0f, 0f, .75f);
-                        GUI.DrawTexture(speedR, Texture2D.whiteTexture);
-                        GUI.color = Color.white;
-                        turnLabel.fontSize = 10;
-                        GUI.Label(speedR, turnScratch[ti].speed.ToString(), turnLabel);
-                        turnLabel.fontSize = 12;
-                    }
-                }
-                if (GUI.Button(new Rect(486, 560, 52, 46),
-                    battle.Paused ? ">" : "||", OrnateGuiSkin.ButtonStyle(false)))
-                    battle.Paused = !battle.Paused;
-                if (GUI.Button(new Rect(486, 614, 52, 46), "X",
-                    OrnateGuiSkin.ButtonStyle(false)))
-                {
-                    CleanupBattle();
-                    page = Page.Formation;
-                }
-                return;
-            }
             if (GUI.Button(new Rect(20, 837, 153, 65), battle.Paused ? "RESUME" : "PAUSE",
                 OrnateGuiSkin.ButtonStyle(false)))
                 battle.Paused = !battle.Paused;
