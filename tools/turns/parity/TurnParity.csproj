@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GameSource>../../../Assets/Chronicles</GameSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="UnityStub.cs" />
+    <Compile Include="$(GameSource)/ChroniclesTurnEngine.cs" />
+    <Compile Include="$(GameSource)/HeroAbilityCatalog.cs" />
+    <Compile Include="$(GameSource)/HeroRosterData.g.cs" />
+    <Compile Include="$(GameSource)/HeroElements.cs" />
+    <Compile Include="$(GameSource)/WorldsCatalog.cs" />
+    <Compile Include="$(GameSource)/WorldsStory.cs" />
+    <Compile Include="$(GameSource)/HeroPortraitIdentityCatalog.cs" />
+  </ItemGroup>
+</Project>

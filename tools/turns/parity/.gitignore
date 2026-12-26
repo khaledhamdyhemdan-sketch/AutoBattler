@@ -1,2 +1,4 @@
+# The root .gitignore drops Unity-generated project files; this one is hand-written.
+!TurnParity.csproj
 bin/
 obj/
