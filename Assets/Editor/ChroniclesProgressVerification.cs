@@ -17,7 +17,8 @@ namespace MythicChronicles.Editor
             try
             {
                 var service = new PlayerProgressService(folder);
-                Check(service.Data.heroes.Count == 5, "Starter collection must contain five accessible heroes.");
+                Check(service.Data.heroes.Count == PlayerProgressService.TeamSize,
+                    "Starter collection must fill one team.");
                 Check(service.Data.lastClearedStage == 0, "New player must begin before stage 1.");
                 Check(!service.CompleteStage(2), "Locked stages must not be claimable.");
 
@@ -156,7 +157,7 @@ namespace MythicChronicles.Editor
                 Check(restored.FindOwnedHero("sobek").weaponLevel == 1, "Gear progression did not reload.");
                 Check(restored.FindOwnedHero("sobek").skin == "ascendant",
                     "Equipped skin did not reload.");
-                Check(restored.Data.selectedTeam.Count == 5, "Formation did not reload.");
+                Check(restored.Data.selectedTeam.Count == PlayerProgressService.TeamSize, "Formation did not reload.");
                 Check(restored.Data.stageRewardsClaimed.Count == 10, "Cleared stage log did not reload.");
                 Check(restored.Data.equipment.Count == 10, "Ten unique gear rewards did not reload.");
                 Check(restored.Data.runes.Count == 2 &&

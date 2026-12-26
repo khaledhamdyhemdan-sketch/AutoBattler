@@ -56,16 +56,16 @@ internal static class Program
     private static void CheckEvents(ChroniclesTurnEngine engine, TurnPlan plan, List<TurnEvent> events,
         int[] hp, int[] shield, int[] energy)
     {
-        if (plan.kind == TurnActionKind.Ultimate && plan.actor.Alive) energy[plan.actor.slot] = 0;
         foreach (TurnEvent e in events)
         {
-            if (e.kind == TurnEventKind.Damage) hp[e.target] -= e.amount;
+            if (e.kind == TurnEventKind.Damage) { hp[e.target] -= e.amount; shield[e.target] -= e.blocked; }
+            if (e.kind == TurnEventKind.Shield) shield[e.target] += e.amount;
             if (e.kind == TurnEventKind.Heal) hp[e.target] += e.amount;
             if (e.kind == TurnEventKind.Revive) hp[e.target] = e.amount;
             if (e.kind == TurnEventKind.Energy) energy[e.target] += e.amount;
         }
         foreach (TurnUnit u in engine.Units)
-            if (u.hp != hp[u.slot] || (u.Alive && u.energy != energy[u.slot]))
+            if (u.hp != hp[u.slot] || u.shield != shield[u.slot] || u.energy != energy[u.slot])
                 throw new Exception("Events do not explain the new state of slot " + u.slot);
     }
 

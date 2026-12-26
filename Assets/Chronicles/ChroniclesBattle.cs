@@ -19,8 +19,8 @@ namespace MythicChronicles
             public float burn, burnTick, cursed, frozen, rallied, tauntSeconds, passiveTimer;
             public float skillFactor = 1f, ultimateFactor = 1f, passiveFactor = 1f;
             public bool savedOnce;
-            public float speed = 100f, gauge, hasteT;
-            public int turnsSinceSkill;
+            public float speed = 100f, hasteT;
+            public TurnUnit rules;
             public ActionKind pending;
             public Combatant locked;
             public float windup, castLength;
@@ -131,7 +131,7 @@ namespace MythicChronicles
                     }
                 }
             }
-            if (LiveArena && arenaOrigin == Origin.EastAsia)
+            if (arenaOrigin == Origin.EastAsia)
                 arenaOrigin = stage.encounter <= 5 ? Origin.Japan : Origin.China;
             BuildArena();
             for (int i = 0; i < squad.Count; i++)
@@ -259,6 +259,7 @@ namespace MythicChronicles
                         unit.attack *= 1f + Mathf.Clamp(labyrinthBlessings, 0,
                             ChroniclesLabyrinth.MaxBlessings) *
                             ChroniclesLabyrinth.AttackPerBlessing;
+            if (!LiveArena) StartTurnEngine();
         }
 
         private void ApplyRelic(PlayerSave saved)
@@ -345,7 +346,7 @@ namespace MythicChronicles
                         bonus.hpMultiplier * element.healthMultiplier);
                     fighter.hp = fighter.maxHp;
                     fighter.energy = Mathf.Min(100f,
-                        bonus.startingEnergy + element.startingEnergy + (diplomat ? 14f : 0f));
+                        bonus.startingEnergy + element.startingEnergy + (LiveArena && diplomat ? 14f : 0f));
                 }
                 Debug.Log("[Chronicles] Team " + team + " synergy: " + bonus.description +
                     "; elemental: " + element.description);
@@ -468,7 +469,7 @@ namespace MythicChronicles
             // Authored battlefield backdrop behind the 3D arena (falls back to
             // the solid camera clear color when the art is missing).
             Texture2D battlefield = ChroniclesStageArt.Background(arenaOrigin);
-            if (battlefield == null && LiveArena) battlefield = ChroniclesStageArt.Background(WorldsCatalog.Chapters[stage.chapter - 1].origin);
+            if (battlefield == null) battlefield = ChroniclesStageArt.Background(WorldsCatalog.Chapters[stage.chapter - 1].origin);
             if (battlefield != null)
             {
                 GameObject backdrop = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -551,7 +552,8 @@ namespace MythicChronicles
             float halfW, halfH, colW;
             PanelMetrics(out halfW, out halfH, out colW, out size);
             float rowGap = size * 1.0f;
-            float blockRow = side == 1 ? row : (1 - row);
+            // Front rows (slots 0-2) face each other across the middle band.
+            float blockRow = 1 - row;
             float px = -halfW + colW * (col + .5f);
             float py = (side == 1 ? 1f : -1f) *
                 (halfH - size * .5f - blockRow * rowGap)
@@ -674,7 +676,6 @@ namespace MythicChronicles
             };
             unit.hp = unit.maxHp;
             unit.speed = BaseSpeed(hero, boss);
-            unit.gauge = Mathf.Min(70f, unit.speed * .4f);
             unit.skillFactor = 1.7f;
             unit.visual = HeroVisualDriver.Spawn(hero, skin, transform,
                 side == 0 ? OriginMaterial(hero.origin) : redMaterial);
@@ -930,25 +931,23 @@ namespace MythicChronicles
             foreach (Combatant f in units)
             {
                 if (!f.Alive) continue;
+                if (!LiveArena)
+                {
+                    if (!Immobile(f)) f.visual.Play(HeroAnimation.Idle);
+                    continue;
+                }
                 TickStatuses(f, dt);
                 if (!f.Alive) continue;
                 if (f.boss) TickBossMechanics(f, dt);
-                if (LiveArena) continue;
-                if (f.stunned > 0f || !f.Alive) { }
-                else f.visual.Play(HeroAnimation.Idle);
             }
             if (LiveArena) StepArena(dt);
-            else if ((turnWait -= dt) <= 0f)
-            {
-                turnWait = TurnGap;
-                TakeTurn();
-            }
+            else StepTurns(dt);
 
             Combatant upNext = null;
-            if (PanelLayout && !ended)
+            if (PanelLayout && impacts.Count == 0)
             {
-                float upNeed;
-                upNext = NextInTurn(out upNeed);
+                engine.FillUpcoming(upcoming, 1);
+                if (upcoming.Count > 0) upNext = bySlot[upcoming[0].slot];
             }
             if (PanelLayout)
             {
@@ -1019,7 +1018,7 @@ namespace MythicChronicles
                     // Anticipation: the hero about to act breathes a warm glow and
                     // grows slightly, so the next turn is readable before it fires.
                     float upGlow = 0f;
-                    if (f == upNext && f.lungeT <= 0f && f.castPopT <= 0f && f.stunned <= 0f)
+                    if (f == upNext && f.lungeT <= 0f && f.castPopT <= 0f && !Immobile(f))
                     {
                         upGlow = .5f + .5f * Mathf.Sin(elapsed * 9f);
                         float us = f.panelCardSize * (1f + .05f * upGlow);
@@ -1049,7 +1048,9 @@ namespace MythicChronicles
             }
             bool playerAlive = units.Exists(x => x.side == 0 && x.Alive);
             bool enemyAlive = units.Exists(x => x.side == 1 && x.Alive);
-            if (!playerAlive || !enemyAlive || elapsed >= MaxBattleSeconds)
+            bool over = LiveArena ? !playerAlive || !enemyAlive || elapsed >= MaxBattleSeconds :
+                engine.Finished && impacts.Count == 0;
+            if (over)
             {
                 ended = true;
                 float left = 0f, right = 0f;
@@ -1058,7 +1059,7 @@ namespace MythicChronicles
                     if (unit.side == 0) left += unit.hp / unit.maxHp;
                     else right += unit.hp / unit.maxHp;
                 }
-                bool won = playerAlive && (!enemyAlive || left > right);
+                bool won = LiveArena ? playerAlive && (!enemyAlive || left > right) : engine.Team0Leads;
                 foreach (Combatant unit in units)
                     if (unit.Alive && unit.side == (won ? 0 : 1))
                         unit.visual.Play(HeroAnimation.Victory);
@@ -1066,14 +1067,62 @@ namespace MythicChronicles
             }
         }
 
-        // ---- Turn order: action-meter system. Every hero's meter fills at its
-        // speed; the first full meter acts alone. Speed buffs and slows change
-        // the order live.
+        // ---- Turn battles (every mode except live practice). ChroniclesTurnEngine
+        // decides each turn in full; this class only shows what it reports. The
+        // outcome therefore depends on the line-up and seed, never on playback
+        // speed or frame rate.
         private const float MaxBattleSeconds = 150f;
-        private const float TurnGap = .55f;
-        private const float MeterFull = 100f;
-        private float turnWait = .6f;
-        public string NextActorName { get; private set; }
+        private struct Impact { public float at; public TurnEvent hit; }
+        private ChroniclesTurnEngine engine;
+        private readonly Combatant[] bySlot = new Combatant[ChroniclesTurnEngine.UnitCount];
+        private readonly Queue<Impact> impacts = new Queue<Impact>();
+        private readonly List<TurnEvent> turnEvents = new List<TurnEvent>();
+        private readonly List<TurnUnit> upcoming = new List<TurnUnit>();
+        private float turnWait = .6f, turnClock;
+
+        /// <summary>Set before Initialize to replay a battle; otherwise picked at random.</summary>
+        public int? Seed { get; set; }
+
+        private void StartTurnEngine()
+        {
+            if (!Seed.HasValue) Seed = UnityEngine.Random.Range(1, int.MaxValue);
+            var setups = new TurnUnitSetup[ChroniclesTurnEngine.UnitCount];
+            foreach (Combatant f in units)
+            {
+                int slot = ChroniclesTurnEngine.SlotFor(f.side, f.slot);
+                bySlot[slot] = f;
+                int speed = Mathf.RoundToInt(f.speed);
+                setups[slot] = f.boss ?
+                    ChroniclesTurnSetups.ForGuardian(f.hero, stage.chapter, f.maxHp, f.attack, f.armor, f.energy, speed, raidMode) :
+                    // Only the player's heroes have trained skills to add.
+                    ChroniclesTurnSetups.For(f.hero, f.maxHp, f.attack, f.armor,
+                        f.side == 0 ? f.skillFactor : 1f, f.ultimateFactor,
+                        PassiveScale(f.hero.rarity), f.energy, speed);
+            }
+            engine = new ChroniclesTurnEngine(setups, new System.Random(Seed.Value).NextDouble,
+                ChroniclesTurnSetups.MaxRounds);
+            foreach (TurnUnit rules in engine.Units)
+            {
+                Combatant f = bySlot[rules.slot];
+                f.rules = rules;
+                f.maxHp = rules.maxHp; f.hp = rules.hp;
+                f.shield = rules.shield; f.energy = rules.energy;
+            }
+        }
+
+        private static bool Immobile(Combatant f)
+        {
+            return f.rules == null ? f.stunned > 0f :
+                f.rules.Has(TurnStatus.Stun) || f.rules.Has(TurnStatus.Stone);
+        }
+
+        private void StepTurns(float dt)
+        {
+            turnClock += dt;
+            while (impacts.Count > 0 && impacts.Peek().at <= turnClock) Show(impacts.Dequeue().hit);
+            turnWait -= dt;
+            if (turnWait <= 0f && impacts.Count == 0 && !engine.Finished) TakeTurn();
+        }
 
         private static float BaseSpeed(HeroDefinition h, bool boss)
         {
@@ -1111,92 +1160,191 @@ namespace MythicChronicles
             return Mathf.Max(20f, v);
         }
 
-        private Combatant NextInTurn(out float need)
-        {
-            Combatant best = null; need = 0f;
-            foreach (Combatant f in units)
-            {
-                if (!f.Alive) continue;
-                float n = Mathf.Max(0f, (MeterFull - f.gauge) / (EffectiveSpeed(f) * .1f));
-                if (best == null || n < need) { best = f; need = n; }
-            }
-            return best;
-        }
-
         public struct TurnEntry { public string heroId; public int side; public int speed; }
 
-        // Predicted order of the next count actors, from current meters.
+        // The next count actors at current speeds, running on into the next round.
         public void FillTurnOrder(List<TurnEntry> output, int count)
         {
             output.Clear();
-            int n = units.Count;
-            float[] g = new float[n];
-            for (int i = 0; i < n; i++) g[i] = units[i].gauge;
-            for (int k = 0; k < count; k++)
-            {
-                int best = -1; float bestNeed = 0f;
-                for (int i = 0; i < n; i++)
-                {
-                    if (!units[i].Alive) continue;
-                    float need = Mathf.Max(0f, (MeterFull - g[i]) / (EffectiveSpeed(units[i]) * .1f));
-                    if (best < 0 || need < bestNeed) { best = i; bestNeed = need; }
-                }
-                if (best < 0) return;
-                for (int i = 0; i < n; i++)
-                    if (units[i].Alive) g[i] += EffectiveSpeed(units[i]) * .1f * bestNeed;
-                g[best] -= MeterFull;
-                output.Add(new TurnEntry { heroId = units[best].hero.id, side = units[best].side,
-                    speed = Mathf.RoundToInt(EffectiveSpeed(units[best])) });
-            }
+            if (engine == null) return;
+            engine.FillUpcoming(upcoming, count);
+            foreach (TurnUnit u in upcoming)
+                output.Add(new TurnEntry { heroId = u.heroId, side = u.team, speed = u.Speed });
         }
 
         public int AlliesAlive { get { int n = 0; foreach (Combatant u in units) if (u.side == 0 && u.Alive) n++; return n; } }
         public int AlliesTotal { get { int n = 0; foreach (Combatant u in units) if (u.side == 0) n++; return n; } }
-        public int TurnsTaken;
-        public int RoundNumber { get { return 1 + TurnsTaken / 12; } }
+        public int RoundNumber { get { return engine == null ? 1 : engine.RoundNumber; } }
+        public int RoundsLeft { get { return ChroniclesTurnSetups.MaxRounds - RoundNumber; } }
 
         private void TakeTurn()
         {
-            float need;
-            Combatant actor = NextInTurn(out need);
-            if (actor == null) return;
-            TurnsTaken++;
-            if (TurnsTaken > 1 && (TurnsTaken - 1) % 12 == 0 && bannerT >= 2.2f)
+            int round = engine.RoundNumber;
+            turnEvents.Clear();
+            TurnPlan plan = engine.TakeTurn(turnEvents);
+            if (plan == null) return;
+            if (engine.RoundNumber != round && bannerT >= 2.2f)
             {
-                bannerText = "ROUND " + RoundNumber;
+                bannerText = "ROUND " + engine.RoundNumber;
                 bannerT = 0f;
             }
-            foreach (Combatant f in units)
-                if (f.Alive) f.gauge += EffectiveSpeed(f) * .1f * need;
-            actor.gauge -= MeterFull;
-            if (actor.gauge < 0f) actor.gauge = 0f;
-            if (actor.hasteT > 0f) actor.hasteT = Mathf.Max(0f, actor.hasteT - 1f);
-            if (actor.stunned > 0f)
+            Combatant actor = bySlot[plan.actor.slot];
+            float impact = .1f, gap = .45f;
+            // A hero whose burn finished them never gets to act.
+            if (plan.actor.Alive)
             {
-                // A stunned hero loses the turn and its meter.
-                actor.stunned = Mathf.Max(0f, actor.stunned - 1.2f);
-                actor.gauge = 0f;
-                Floating("STUNNED", actor, new Color(.8f, .8f, 1f));
-                return;
+                Combatant target = plan.targets.Count > 0 ? bySlot[plan.targets[0].slot] : null;
+                switch (plan.kind)
+                {
+                    case TurnActionKind.Skip:
+                        Floating("TURN LOST", actor, new Color(.8f, .8f, 1f));
+                        break;
+                    case TurnActionKind.Basic:
+                        actor.visual.Play(HeroAnimation.Attack);
+                        if (PanelLayout) { actor.lungeT = .36f; actor.lungeTarget = target; }
+                        impact = .22f; gap = .6f;
+                        break;
+                    default:
+                        ShowCast(actor, target, plan);
+                        impact = plan.kind == TurnActionKind.Ultimate ? .4f : .28f;
+                        gap = plan.kind == TurnActionKind.Ultimate ? 1.05f : .8f;
+                        break;
+                }
             }
-            Combatant target = FindTarget(actor);
-            if (target == null) return;
-            if (actor.energy >= 100f)
+            float at = turnClock + impact;
+            int lastStruck = -1;
+            foreach (TurnEvent e in turnEvents)
             {
-                actor.energy = 0f;
-                CastUltimate(actor, target);
-                return;
+                if (e.kind == TurnEventKind.Damage || e.kind == TurnEventKind.Dodge)
+                {
+                    // Repeated strikes on one hero land one after the other.
+                    if (e.target == lastStruck) at += .12f;
+                    lastStruck = e.target;
+                }
+                impacts.Enqueue(new Impact { at = at, hit = e });
             }
-            if (actor.turnsSinceSkill >= 2)
+            turnWait = gap;
+        }
+
+        private void ShowCast(Combatant actor, Combatant target, TurnPlan plan)
+        {
+            HeroKit kit = plan.actor.kit;
+            bool ultimate = plan.kind == TurnActionKind.Ultimate;
+            string name = ultimate ? kit.ultimateName : kit.skillName;
+            actor.visual.Play(ultimate || actor.boss ? HeroAnimation.Ultimate : HeroAnimation.Skill);
+            actor.castPopT = ultimate ? .8f : .55f;
+            if (ultimate || actor.boss) CutIn(actor, name, ultimate);
+            HeroSkillEffects.Play(actor.hero, ultimate || actor.boss, actor.model.transform,
+                target == null ? null : target.model.transform);
+            Floating(name, actor, ultimate ? new Color(1f, .75f, .22f) :
+                actor.boss ? Color.magenta : SkillTint(kit.skill), ultimate);
+            if (ChroniclesAudioDirector.Instance == null) return;
+            if (ultimate) ChroniclesAudioDirector.Instance.HeroUltimate(actor.hero.id);
+            else ChroniclesAudioDirector.Instance.PlayEffect("skill");
+        }
+
+        private void Show(TurnEvent e)
+        {
+            Combatant target = bySlot[e.target];
+            Combatant source = e.source < 0 ? null : bySlot[e.source];
+            ChroniclesAudioDirector sound = ChroniclesAudioDirector.Instance;
+            switch (e.kind)
             {
-                actor.turnsSinceSkill = 0;
-                CastSkill(actor, target);
-                return;
+                case TurnEventKind.Damage:
+                    ShowDamage(e, source, target);
+                    break;
+                case TurnEventKind.Heal:
+                    target.hp += e.amount;
+                    Floating("+" + e.amount, target, Color.green);
+                    if (sound != null) sound.PlayEffect("heal");
+                    break;
+                case TurnEventKind.Shield:
+                    target.shield += e.amount;
+                    Floating("SHIELD +" + e.amount, target, Color.cyan);
+                    if (sound != null) sound.PlayEffect("shield");
+                    break;
+                case TurnEventKind.Energy:
+                    target.energy += e.amount;
+                    if (e.amount < 0 && source != target)
+                        Floating("ENERGY " + e.amount, target, new Color(.75f, .6f, 1f));
+                    break;
+                case TurnEventKind.Dodge:
+                    Floating("DODGE", target, Color.cyan);
+                    break;
+                case TurnEventKind.Status:
+                    ShowStatus(e.status, target);
+                    break;
+                case TurnEventKind.Revive:
+                    target.hp = e.amount;
+                    Floating(source == target ? "LAST STAND" : "RESCUED", target,
+                        source == target ? Color.yellow : Color.green);
+                    break;
+                case TurnEventKind.Defeat:
+                    target.visual.Play(HeroAnimation.Death);
+                    hitStopT = Mathf.Max(hitStopT, .32f);
+                    if (target.visual.IsPlaceholder) target.model.SetActive(false);
+                    break;
             }
-            actor.turnsSinceSkill++;
-            actor.visual.Play(HeroAnimation.Attack);
-            if (PanelLayout) { actor.lungeT = .36f; actor.lungeTarget = target; }
-            ResolveBasic(actor, target);
+        }
+
+        private void ShowDamage(TurnEvent e, Combatant source, Combatant target)
+        {
+            target.hp -= e.amount;
+            target.shield -= e.blocked;
+            target.visual.Play(HeroAnimation.Hit);
+            bool heavy = e.critical || e.amount >= target.maxHp * .22f;
+            if (e.amount > 0)
+            {
+                target.hitFlashT = .22f;
+                Vector3 push = source == null ? Vector3.zero : target.panelAnchor - source.panelAnchor;
+                target.hitDir = push.sqrMagnitude > .0001f ? push.normalized : Vector3.zero;
+            }
+            if (source != null)
+            {
+                source.dealt += e.amount;
+                if (raidMode && target.boss && source.side == 0) raidDamage += e.amount;
+            }
+            if (e.critical)
+            {
+                shakeT = Mathf.Max(shakeT, .14f);
+                shakeAmp = Mathf.Max(shakeAmp, .16f);
+                hitStopT = Mathf.Max(hitStopT, .05f);
+            }
+            if (e.amount == 0 && e.blocked > 0) Floating("BLOCK", target, Color.cyan);
+            else Floating((e.critical ? "CRIT -" : "-") + e.amount, target,
+                e.critical ? new Color(1f, .84f, .2f) :
+                source == null ? new Color(1f, .5f, .2f) : new Color(1f, .72f, .54f), e.critical);
+            if (ChroniclesAudioDirector.Instance != null)
+                ChroniclesAudioDirector.Instance.PlayEffect(heavy ? "hit_heavy" : "hit");
+        }
+
+        private void ShowStatus(TurnStatus status, Combatant target)
+        {
+            Color harm = new Color(.8f, .6f, 1f), help = new Color(.55f, 1f, .6f);
+            switch (status)
+            {
+                case TurnStatus.Haste: Floating("SPEED UP", target, help); break;
+                case TurnStatus.Slow: Floating("SPEED DOWN", target, new Color(.6f, .75f, 1f)); break;
+                case TurnStatus.Rally: Floating("RALLY", target, help); break;
+                case TurnStatus.Taunt: Floating("TAUNT", target, help); break;
+                case TurnStatus.Burn: Floating("BURN", target, new Color(1f, .5f, .2f)); break;
+                case TurnStatus.Stun: Floating("STUN", target, harm); break;
+                case TurnStatus.Stone: Floating("PETRIFIED", target, harm); break;
+                case TurnStatus.Silence: Floating("SILENCE", target, harm); break;
+                default: Floating("CURSE", target, harm); break;
+            }
+        }
+
+        private static readonly string[] StatusTags =
+            { "BURN", "STUN", "STONE", "MUTE", "SLOW", "FAST", "CURSE", "RALLY", "TAUNT" };
+
+        private static string StatusLine(Combatant f)
+        {
+            string line = "";
+            if (f.rules == null) return line;
+            for (int i = 0; i < StatusTags.Length; i++)
+                if (f.rules.Has((TurnStatus)i)) line += (line.Length > 0 ? " " : "") + StatusTags[i];
+            return line;
         }
 
         private void ResolveBasic(Combatant actor, Combatant target)
@@ -1544,6 +1692,7 @@ namespace MythicChronicles
             }
         }
 
+        // ---- Live practice rules only, from here to CastEffectCore. Turn battles use the engine.
         private void Hit(Combatant attacker, Combatant defender, float raw)
         {
             if (defender == null || !defender.Alive) return;
@@ -1742,7 +1891,6 @@ namespace MythicChronicles
             actor.energy = Mathf.Min(100f, actor.energy + 9f);
             if (kit.passive == HeroPassive.Stormborn)
                 actor.rallied = Mathf.Max(actor.rallied, 3.2f);
-            if (!LiveArena) actor.visual.Play(HeroAnimation.Skill);
             actor.castPopT = .55f;
             HeroSkillEffects.Play(actor.hero, false,
                 actor.model.transform, target == null ? null : target.model.transform);
@@ -1778,7 +1926,6 @@ namespace MythicChronicles
         {
             HeroKit kit = HeroAbilityCatalog.For(actor.hero.id);
             if (kit == null) { Hit(actor, target, actor.attack * 3f); return; }
-            if (!LiveArena) actor.visual.Play(HeroAnimation.Ultimate);
             actor.castPopT = .8f;
             CutIn(actor, kit != null ? kit.ultimateName : string.Empty, true);
             HeroSkillEffects.Play(actor.hero, true,
@@ -1830,7 +1977,7 @@ namespace MythicChronicles
                     break;
                 case AbilityEffect.StunStrike:
                     Hit(actor, target, actor.attack * power);
-                    if (target.Alive) { target.stunned = Mathf.Max(target.stunned, 1.1f); target.gauge = Mathf.Min(target.gauge, 0f); }
+                    if (target.Alive) { target.stunned = Mathf.Max(target.stunned, 1.1f); }
                     break;
                 case AbilityEffect.FrostStrike:
                     Hit(actor, target, actor.attack * power);
@@ -1950,7 +2097,7 @@ namespace MythicChronicles
             output.Sort((a, b) => b.amount.CompareTo(a.amount));
         }
 
-        private GUIStyle badgeStyle;
+        private GUIStyle badgeStyle, statusStyle;
 
         public void DrawWorldLabels(float uiScale)
         {
@@ -2029,6 +2176,30 @@ namespace MythicChronicles
                     GUI.DrawTexture(new Rect(barX, py - 14f,
                         barW * Mathf.Clamp01(unit.hp / unit.maxHp), 10f),
                         OrnateGuiSkin.StatBar(unit.side == 0 ? "hp-ally" : "hp-enemy", hpColor));
+                    if (unit.shield > 0f)
+                    {
+                        GUI.color = new Color(.45f, .95f, 1f, .95f);
+                        GUI.DrawTexture(new Rect(barX, py - 16f,
+                            barW * Mathf.Clamp01(unit.shield / unit.maxHp), 4f), Texture2D.whiteTexture);
+                        GUI.color = Color.white;
+                    }
+                    string statusLine = StatusLine(unit);
+                    if (statusLine.Length > 0)
+                    {
+                        if (statusStyle == null)
+                            statusStyle = new GUIStyle(badgeStyle) { fontSize = 11 };
+                        Rect statusRect = new Rect(px - cardPx * .5f + 2f, py - 40f, cardPx - 4f, 16f);
+                        // Several statuses at once shrink to stay on the card.
+                        float statusWidth = statusStyle.CalcSize(new GUIContent(statusLine)).x;
+                        int fontSize = statusStyle.fontSize;
+                        if (statusWidth > statusRect.width)
+                            statusStyle.fontSize = Mathf.Max(7, Mathf.FloorToInt(fontSize * statusRect.width / statusWidth));
+                        GUI.color = new Color(.04f, .03f, .08f, .8f);
+                        GUI.DrawTexture(statusRect, Texture2D.whiteTexture);
+                        GUI.color = Color.white;
+                        GUI.Label(statusRect, statusLine, statusStyle);
+                        statusStyle.fontSize = fontSize;
+                    }
                     // Energy: gold enamel; a pulsing ready-glow when the
                     // ultimate is charged (professional gacha "ult ready" cue).
                     if (unit.energy >= 100f)

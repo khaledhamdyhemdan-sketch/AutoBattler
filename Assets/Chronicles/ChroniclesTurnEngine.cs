@@ -14,7 +14,40 @@ namespace MythicChronicles
     {
         public TurnEventKind kind;
         public int source, target, amount;
+        /// <summary>Damage events only: how much the target's shield absorbed on top of amount.</summary>
+        public int blocked;
+        public bool critical;
         public TurnStatus status;
+    }
+
+    /// <summary>
+    /// Everything a unit brings into battle. The defaults are the prototype's
+    /// normalized scale; ChroniclesBattle fills in levels, gear and difficulty.
+    /// </summary>
+    public sealed class TurnUnitSetup
+    {
+        public string heroId;
+        public CombatRole role;
+        public HeroKit kit;
+        /// <summary>Null ignores elemental advantage.</summary>
+        public HeroElement? element;
+        public int maxHp = 100;
+        /// <summary>What a basic attack deals before the target's defense.</summary>
+        public double strength = 9;
+        /// <summary>Share of incoming damage that gets past armor.</summary>
+        public double damageTaken = 1;
+        public double skillFactor = 1, ultimateFactor = 1, passiveScale = 1;
+        /// <summary>Null derives speed from role and cooldown, as the prototype does.</summary>
+        public int? speed;
+        public int startingEnergy;
+        public int firstSkillRound = 1;
+        /// <summary>A guardian: no passive, its curses reach the whole team, and the skill can carry a second effect.</summary>
+        public bool boss;
+        public AbilityEffect? secondEffect;
+        public double secondPower;
+        public int energyDrain;
+        /// <summary>Single-target attacks always go for this unit, as if it kept taunting. For raid bosses.</summary>
+        public bool drawsAttacks;
     }
 
     public sealed class TurnUnit
@@ -25,28 +58,42 @@ namespace MythicChronicles
         public readonly bool front;
         public readonly string heroId;
         public readonly HeroKit kit;
-        public readonly int baseSpeed, cooldownRounds;
-        public int hp = 100, shield, energy, readyRound = 1, speedBonus;
+        public readonly HeroPassive? passive;
+        public readonly int baseSpeed, cooldownRounds, maxHp;
+        public int hp, shield, energy, readyRound, speedBonus;
         public bool acted, usedRevive;
+        internal readonly TurnUnitSetup setup;
         internal bool begun;
+        internal double burnDamage;
         internal readonly int[] statuses = new int[StatusCount];
 
-        internal TurnUnit(int slot, string heroId, CombatRole role, HeroKit kit)
+        internal TurnUnit(int slot, TurnUnitSetup setup)
         {
-            this.slot = slot; this.heroId = heroId; this.kit = kit;
+            this.slot = slot; this.setup = setup;
+            heroId = setup.heroId; kit = setup.kit;
+            if (!setup.boss) passive = kit.passive;
+            maxHp = hp = Math.Max(1, setup.maxHp);
+            readyRound = setup.firstSkillRound;
+            energy = Math.Max(0, Math.Min(ChroniclesTurnEngine.MaxEnergy, setup.startingEnergy));
             team = slot < ChroniclesTurnEngine.TeamSize ? 0 : 1;
             front = slot >= 3 && slot <= 8;
             double cooldown = ChroniclesTurnEngine.Exact(kit.cooldown);
-            baseSpeed = RoleSpeed(role) + ChroniclesTurnEngine.Round((6 - cooldown) * 4);
+            baseSpeed = setup.speed ?? RoleSpeed(setup.role) + ChroniclesTurnEngine.Round((6 - cooldown) * 4);
             cooldownRounds = Math.Max(1, (int)Math.Ceiling(cooldown / 2.5) -
-                (kit.passive == HeroPassive.Oracle || kit.passive == HeroPassive.Sage ? 1 : 0));
+                (passive == HeroPassive.Oracle || passive == HeroPassive.Sage ? 1 : 0));
         }
 
         public bool Alive { get { return hp > 0; } }
+        /// <summary>The most shield this unit can carry.</summary>
+        public int ShieldCap { get { return ChroniclesTurnEngine.Round(Percent(ChroniclesTurnEngine.MaxShieldPercent)); } }
         public int Speed { get { return baseSpeed + speedBonus; } }
         public bool Has(TurnStatus status) { return statuses[(int)status] > 0; }
         /// <summary>How many more of its own actions the unit carries this status for.</summary>
         public int Remaining(TurnStatus status) { return statuses[(int)status]; }
+
+        internal bool DrawsAttacks { get { return setup.drawsAttacks || Has(TurnStatus.Taunt); } }
+        internal double Percent(double percent) { return percent * maxHp / 100; }
+        internal bool Below(int percent) { return hp < Percent(percent); }
 
         private static int RoleSpeed(CombatRole role)
         {
@@ -80,39 +127,56 @@ namespace MythicChronicles
     /// the playback speed. tools/turns/parity proves it still matches the prototype.
     ///
     /// Slots 0-5 are team 0 and 6-11 team 1. The front rows meet in the middle,
-    /// at 3-5 and 6-8. HP, shield and energy use the prototype's normalized scale.
+    /// at 3-5 and 6-8. Built from ids alone, a battle uses the prototype's normalized
+    /// scale (100 HP each); built from setups, the same rules run on real stats.
     /// </summary>
     public sealed class ChroniclesTurnEngine
     {
         public const int TeamSize = 6, UnitCount = 12;
-        public const int MaxHp = 100, MaxEnergy = 100, MaxShield = 55;
-        private const int HasteSpeed = 18, SlowSpeed = 20, BurnDamage = 6;
+        public const int MaxEnergy = 100, MaxShieldPercent = 55;
+        private const int HasteSpeed = 18, SlowSpeed = 20;
 
         private readonly TurnUnit[] units = new TurnUnit[UnitCount];
         private readonly Func<double> random;
+        private readonly int maxRounds;
         private List<TurnEvent> log = new List<TurnEvent>();
 
         public int RoundNumber { get; private set; }
         public IList<TurnUnit> Units { get { return Array.AsReadOnly(units); } }
 
-        /// <param name="heroIds">Twelve roster ids in engine slot order.</param>
+        /// <param name="heroIds">Twelve roster ids in engine slot order, on the normalized scale.</param>
         /// <param name="random">Returns values in [0, 1). Must be seeded for a repeatable battle.</param>
         public ChroniclesTurnEngine(IList<string> heroIds, Func<double> random)
+            : this(Normalized(heroIds), random) { }
+
+        /// <param name="setups">Twelve units in engine slot order; see SlotFor.</param>
+        /// <param name="maxRounds">The battle is decided on remaining HP after this round; 0 never stops it.</param>
+        public ChroniclesTurnEngine(IList<TurnUnitSetup> setups, Func<double> random, int maxRounds = 0)
         {
-            if (heroIds == null || heroIds.Count != UnitCount)
+            if (setups == null || setups.Count != UnitCount)
                 throw new ArgumentException("A 6v6 battle requires twelve slots.");
             if (random == null) throw new ArgumentNullException("random");
-            this.random = random;
+            this.random = random; this.maxRounds = maxRounds;
             for (int i = 0; i < UnitCount; i++)
             {
-                HeroDefinition hero = WorldsCatalog.FindHero(heroIds[i]);
-                HeroKit kit = HeroAbilityCatalog.For(heroIds[i]);
-                if (hero == null || kit == null)
-                    throw new ArgumentException("Unknown hero: " + heroIds[i]);
-                units[i] = new TurnUnit(i, hero.id, hero.role, kit);
+                if (setups[i] == null || setups[i].kit == null)
+                    throw new ArgumentException("Slot " + i + " has no hero kit.");
+                units[i] = new TurnUnit(i, setups[i]);
             }
             RoundNumber = 1;
             StartRound();
+        }
+
+        private static List<TurnUnitSetup> Normalized(IList<string> heroIds)
+        {
+            var setups = new List<TurnUnitSetup>();
+            foreach (string id in heroIds ?? new string[0])
+            {
+                HeroDefinition hero = WorldsCatalog.FindHero(id);
+                if (hero == null) throw new ArgumentException("Unknown hero: " + id);
+                setups.Add(new TurnUnitSetup { heroId = hero.id, role = hero.role, kit = HeroAbilityCatalog.For(id) });
+            }
+            return setups;
         }
 
         /// <summary>Maps a saved formation index (0-2 front, 3-5 back) to an engine slot.</summary>
@@ -123,8 +187,28 @@ namespace MythicChronicles
             return team == 0 ? (formationIndex + 3) % TeamSize : TeamSize + formationIndex;
         }
 
-        /// <summary>True once either team has nobody standing.</summary>
-        public bool Finished { get { return !TeamAlive(0) || !TeamAlive(1); } }
+        /// <summary>True once either team has nobody standing, or the last allowed round is over.</summary>
+        public bool Finished
+        {
+            get
+            {
+                return !TeamAlive(0) || !TeamAlive(1) ||
+                    (maxRounds > 0 && RoundNumber >= maxRounds && NextActor() == null);
+            }
+        }
+
+        /// <summary>Whether team 0 wins as things stand: by knockout, else by total share of HP left.</summary>
+        public bool Team0Leads
+        {
+            get
+            {
+                if (!TeamAlive(0)) return false;
+                if (!TeamAlive(1)) return true;
+                double lead = 0;
+                foreach (TurnUnit u in units) lead += (u.team == 0 ? 1.0 : -1.0) * u.hp / u.maxHp;
+                return lead > 1e-9;
+            }
+        }
 
         public bool TeamAlive(int team)
         {
@@ -146,7 +230,26 @@ namespace MythicChronicles
         {
             output.Clear();
             foreach (TurnUnit u in units) if (u.Alive && !u.acted) output.Add(u);
-            output.Sort((a, b) => a.Speed != b.Speed ? b.Speed.CompareTo(a.Speed) : a.slot.CompareTo(b.slot));
+            output.Sort(FasterFirst);
+        }
+
+        /// <summary>The next count actors, running on into the following round at current speeds.</summary>
+        public void FillUpcoming(List<TurnUnit> output, int count)
+        {
+            FillTurnOrder(output);
+            if (output.Count < count && (maxRounds <= 0 || RoundNumber < maxRounds))
+            {
+                List<TurnUnit> next = Living(0);
+                next.AddRange(Living(1));
+                next.Sort(FasterFirst);
+                output.AddRange(next);
+            }
+            if (output.Count > count) output.RemoveRange(count, output.Count - count);
+        }
+
+        private static int FasterFirst(TurnUnit a, TurnUnit b)
+        {
+            return a.Speed != b.Speed ? b.Speed.CompareTo(a.Speed) : a.slot.CompareTo(b.slot);
         }
 
         /// <summary>Plays one whole turn, opening a new round when needed. Null once the battle is finished.</summary>
@@ -187,10 +290,18 @@ namespace MythicChronicles
             else if (plan.kind == TurnActionKind.Skill)
             { plan.effect = actor.kit.skill; plan.power = Exact(actor.kit.skillPower); }
 
+            Aim(plan);
+            return plan;
+        }
+
+        private void Aim(TurnPlan plan)
+        {
+            TurnUnit actor = plan.actor;
+            bool ultimate = plan.kind == TurnActionKind.Ultimate;
             List<TurnUnit> allies = Living(actor.team), enemies = Living(1 - actor.team);
             List<TurnUnit> front = enemies.FindAll(u => u.front), back = enemies.FindAll(u => !u.front);
             List<TurnUnit> reach = front.Count > 0 ? front : enemies;
-            TurnUnit single = enemies.Find(u => u.Has(TurnStatus.Taunt)) ??
+            TurnUnit single = enemies.Find(u => u.DrawsAttacks) ??
                 (reach.Count > 0 ? reach[actor.slot % reach.Count] : null);
 
             switch (plan.effect)
@@ -222,17 +333,16 @@ namespace MythicChronicles
                 case AbilityEffect.HuntWeakest:
                     bool dives = ultimate && back.Count > 0 &&
                         (actor.heroId == "bastet" || actor.heroId == "sunwukong");
-                    Add(plan, enemies.Find(u => u.Has(TurnStatus.Taunt)) ?? Lowest(dives ? back : enemies));
+                    Add(plan, enemies.Find(u => u.DrawsAttacks) ?? Lowest(dives ? back : enemies));
                     break;
                 case AbilityEffect.WeakeningCurse:
-                    if (ultimate) plan.targets.AddRange(enemies);
+                    if (ultimate || actor.setup.boss) plan.targets.AddRange(enemies);
                     else Add(plan, single);
                     break;
                 default:
                     Add(plan, single);
                     break;
             }
-            return plan;
         }
 
         /// <summary>Applies burn at the start of a turn. Resolve does this itself; call it first only to show the tick separately.</summary>
@@ -241,25 +351,50 @@ namespace MythicChronicles
             if (events != null) log = events;
             if (actor.begun) return;
             actor.begun = true;
-            if (actor.Alive && actor.Has(TurnStatus.Burn)) Damage(-1, actor, BurnDamage);
+            if (actor.Alive && actor.Has(TurnStatus.Burn)) Damage(-1, actor, actor.burnDamage);
         }
 
         public void Resolve(TurnPlan plan, List<TurnEvent> events = null)
         {
             log = events ?? new List<TurnEvent>();
             TurnUnit actor = plan.actor;
-            HeroPassive passive = actor.kit.passive;
+            HeroPassive? passive = actor.passive;
             bool basic = plan.kind == TurnActionKind.Basic, ultimate = plan.kind == TurnActionKind.Ultimate;
-            double value = plan.power * 9;
             TurnUnit stoneTarget = Lowest(Living(1 - actor.team));
 
             BeginTurn(actor);
             actor.begun = false;
             if (!actor.Alive) return;
-            if (ultimate) actor.energy = 0;
+            if (ultimate) Energize(actor, actor, -actor.energy);
             if (plan.kind == TurnActionKind.Skill) actor.readyRound = RoundNumber + actor.cooldownRounds;
             if (plan.kind != TurnActionKind.Skip && !ultimate)
-                Energize(actor, actor, basic && passive == HeroPassive.Enchantress ? 48 : 34);
+                Energize(actor, actor, basic && passive == HeroPassive.Enchantress ?
+                    34 + 14 * actor.setup.passiveScale : 34);
+            if (plan.kind == TurnActionKind.Skill && actor.setup.energyDrain > 0)
+                foreach (TurnUnit enemy in Living(1 - actor.team)) Energize(actor, enemy, -actor.setup.energyDrain);
+
+            Apply(plan, stoneTarget);
+            if (plan.kind == TurnActionKind.Skill && actor.setup.secondEffect.HasValue)
+            {
+                var second = new TurnPlan { actor = actor, kind = plan.kind,
+                    effect = actor.setup.secondEffect, power = actor.setup.secondPower };
+                Aim(second);
+                Apply(second, stoneTarget);
+            }
+
+            for (int i = 0; i < TurnUnit.StatusCount; i++)
+                if (actor.statuses[i] > 0) actor.statuses[i]--;
+            if (passive == HeroPassive.Stormborn && plan.kind == TurnActionKind.Skill)
+                Apply(actor, actor, TurnStatus.Haste, 2);
+            RefreshSpeed(actor);
+        }
+
+        private void Apply(TurnPlan plan, TurnUnit stoneTarget)
+        {
+            TurnUnit actor = plan.actor;
+            double value = plan.power * actor.setup.strength *
+                (plan.kind == TurnActionKind.Skill ? actor.setup.skillFactor :
+                plan.kind == TurnActionKind.Ultimate ? actor.setup.ultimateFactor : 1);
 
             foreach (TurnUnit target in plan.targets)
             {
@@ -276,11 +411,12 @@ namespace MythicChronicles
                     case AbilityEffect.HealLowest:
                     case AbilityEffect.HealTeam:
                         Heal(actor, target, value);
-                        if (passive == HeroPassive.Compassion) Shield(actor, target, 6);
+                        if (actor.passive == HeroPassive.Compassion)
+                            Shield(actor, target, target.Percent(6 * actor.setup.passiveScale));
                         break;
                     case AbilityEffect.EnergizeTeam:
                         Energize(actor, target, plan.power * 11);
-                        if (actor.heroId == "maat") Shield(actor, target, 8);
+                        if (actor.heroId == "maat") Shield(actor, target, target.Percent(8));
                         break;
                     case AbilityEffect.Rally:
                         Apply(actor, target, TurnStatus.Rally, 2);
@@ -293,18 +429,12 @@ namespace MythicChronicles
                         break;
                 }
             }
-
-            for (int i = 0; i < TurnUnit.StatusCount; i++)
-                if (actor.statuses[i] > 0) actor.statuses[i]--;
-            if (passive == HeroPassive.Stormborn && plan.kind == TurnActionKind.Skill)
-                Apply(actor, actor, TurnStatus.Haste, 2);
-            RefreshSpeed(actor);
         }
 
         private void Strike(TurnPlan plan, TurnUnit target, double value, bool stoneTarget)
         {
             TurnUnit actor = plan.actor;
-            HeroPassive passive = actor.kit.passive, defense = target.kit.passive;
+            HeroPassive? passive = actor.passive, defense = target.passive;
             AbilityEffect? effect = plan.effect;
             bool basic = plan.kind == TurnActionKind.Basic, ultimate = plan.kind == TurnActionKind.Ultimate;
 
@@ -315,27 +445,41 @@ namespace MythicChronicles
             }
 
             // Keep this order: rounding depends on it, and parity compares exact numbers.
+            bool critical = false;
+            double bonus = actor.setup.passiveScale;
             value *= EffectScale(effect, ultimate, target);
             bool chilled = target.Has(TurnStatus.Slow), cursed = target.Has(TurnStatus.Curse);
-            if ((passive == HeroPassive.Executioner && target.hp < 40) ||
-                (passive == HeroPassive.Fury && actor.hp < 40) ||
+            if ((passive == HeroPassive.Executioner && target.Below(40)) ||
+                (passive == HeroPassive.Fury && actor.Below(40)) ||
                 (passive == HeroPassive.Winterborn && chilled) ||
                 (passive == HeroPassive.NightHunter && cursed) ||
-                (passive == HeroPassive.DeathChill && (chilled || cursed))) value *= 1.3;
-            if (passive == HeroPassive.Hunter && basic && random() < .25) value *= 1.75;
-            if (TeamHas(actor.team, HeroPassive.Tactician) || TeamHas(actor.team, HeroPassive.Banner)) value *= 1.1;
+                (passive == HeroPassive.DeathChill && (chilled || cursed))) value *= 1 + .3 * bonus;
+            if (passive == HeroPassive.Hunter && basic && random() < .25)
+            {
+                value *= 1 + .75 * bonus;
+                critical = true;
+            }
+            TurnUnit leader = Holder(actor.team, HeroPassive.Tactician, HeroPassive.Banner);
+            if (leader != null) value *= 1 + .1 * leader.setup.passiveScale;
             if (actor.Has(TurnStatus.Rally)) value *= 1.22;
             if (cursed) value *= 1.2;
             if (target.front && (defense == HeroPassive.Guardian || defense == HeroPassive.Knight ||
-                defense == HeroPassive.Ironhide)) value *= .82;
+                defense == HeroPassive.Ironhide)) value *= .82 - .18 * (target.setup.passiveScale - 1);
+            if (actor.setup.element.HasValue && target.setup.element.HasValue)
+                value *= Exact(HeroElements.DamageMultiplier(actor.setup.element.Value, target.setup.element.Value));
+            value *= target.setup.damageTaken;
 
-            int dealt = Damage(actor.slot, target, value);
+            int dealt = Damage(actor.slot, target, value, critical);
             if (effect == AbilityEffect.LifeDrain) Heal(actor, actor, dealt * .52);
-            else if (passive == HeroPassive.Bloodthirst) Heal(actor, actor, dealt * .24);
+            else if (passive == HeroPassive.Bloodthirst) Heal(actor, actor, dealt * .24 * bonus);
             if (!target.Alive) return;
 
             if (effect == AbilityEffect.BurningWave || (basic && passive == HeroPassive.SolarFlame))
+            {
+                double burn = actor.setup.strength * 2 / 3;
+                target.burnDamage = target.Has(TurnStatus.Burn) ? Math.Max(target.burnDamage, burn) : burn;
                 Apply(actor, target, TurnStatus.Burn, basic ? 1 : 2);
+            }
             if (effect == AbilityEffect.StunStrike ||
                 (basic && passive == HeroPassive.Thunderlord && random() < .2))
                 Apply(actor, target, TurnStatus.Stun, 1);
@@ -377,7 +521,7 @@ namespace MythicChronicles
                 case AbilityEffect.Eclipse: return .62;
                 case AbilityEffect.Cleave: return .74;
                 case AbilityEffect.WeakeningCurse: return ultimate ? .60 : 1;
-                case AbilityEffect.Execution: return target.hp <= 50 ? 1.3 : 1;
+                case AbilityEffect.Execution: return target.hp <= target.Percent(50) ? 1.3 : 1;
                 default: return 1;
             }
         }
@@ -388,29 +532,34 @@ namespace MythicChronicles
             {
                 if (!u.Alive) continue;
                 u.acted = false;
-                if (RoundNumber == 1 && u.kit.passive == HeroPassive.Diplomat)
-                    foreach (TurnUnit ally in Living(u.team)) Energize(u, ally, 18);
-                if (u.kit.passive == HeroPassive.Rebirth) Heal(u, u, 6);
-                if (u.kit.passive == HeroPassive.Equilibrium && RoundNumber % 2 == 0)
-                    Shield(u, Lowest(Living(u.team)), 12);
+                if (RoundNumber == 1 && u.passive == HeroPassive.Diplomat)
+                    foreach (TurnUnit ally in Living(u.team)) Energize(u, ally, 18 * u.setup.passiveScale);
+                if (u.passive == HeroPassive.Rebirth) Heal(u, u, u.Percent(6 * u.setup.passiveScale));
+                if (u.passive == HeroPassive.Equilibrium && RoundNumber % 2 == 0)
+                {
+                    TurnUnit weakest = Lowest(Living(u.team));
+                    Shield(u, weakest, weakest.Percent(12 * u.setup.passiveScale));
+                }
             }
         }
 
-        private int Damage(int source, TurnUnit target, double value)
+        private int Damage(int source, TurnUnit target, double value, bool critical = false)
         {
             int amount = Round(value), blocked = Math.Min(target.shield, amount), before = target.hp;
             target.shield -= blocked;
             target.hp = Math.Max(0, target.hp - amount + blocked);
-            Log(TurnEventKind.Damage, source, target, before - target.hp);
+            log.Add(new TurnEvent { kind = TurnEventKind.Damage, source = source, target = target.slot,
+                amount = before - target.hp, blocked = blocked, critical = critical });
             if (target.Alive) return before - target.hp;
 
-            TurnUnit savior = !target.usedRevive && (target.kit.passive == HeroPassive.Phoenix ||
-                target.kit.passive == HeroPassive.Colossus) ? target :
-                Living(target.team).Find(u => u.kit.passive == HeroPassive.GuardianAngel && !u.usedRevive);
+            TurnUnit savior = !target.usedRevive && (target.passive == HeroPassive.Phoenix ||
+                target.passive == HeroPassive.Colossus) ? target :
+                Living(target.team).Find(u => u.passive == HeroPassive.GuardianAngel && !u.usedRevive);
             if (savior != null)
             {
                 savior.usedRevive = true;
-                target.hp = savior.kit.passive == HeroPassive.Phoenix ? 30 : 15;
+                target.hp = Math.Max(1, Math.Min(target.maxHp, Round(target.Percent(
+                    (savior.passive == HeroPassive.Phoenix ? 30 : 15) * savior.setup.passiveScale))));
                 Array.Clear(target.statuses, 0, TurnUnit.StatusCount);
                 target.speedBonus = 0;
                 Log(TurnEventKind.Revive, savior.slot, target, target.hp);
@@ -419,7 +568,7 @@ namespace MythicChronicles
             {
                 Log(TurnEventKind.Defeat, source, target, 0);
                 foreach (TurnUnit u in Living(1 - target.team))
-                    if (u.kit.passive == HeroPassive.Gravekeeper) Shield(u, u, 12);
+                    if (u.passive == HeroPassive.Gravekeeper) Shield(u, u, u.Percent(12 * u.setup.passiveScale));
             }
             return Math.Max(0, before - target.hp);
         }
@@ -428,15 +577,16 @@ namespace MythicChronicles
         {
             if (!target.Alive) return;
             int before = target.hp;
-            target.hp = Math.Min(MaxHp, before +
-                Round(value * (TeamHas(target.team, HeroPassive.Dawnborn) ? 1.15 : 1)));
+            TurnUnit dawn = Holder(target.team, HeroPassive.Dawnborn, HeroPassive.Dawnborn);
+            target.hp = Math.Min(target.maxHp, before +
+                Round(value * (dawn != null ? 1 + .15 * dawn.setup.passiveScale : 1)));
             if (target.hp != before) Log(TurnEventKind.Heal, source.slot, target, target.hp - before);
         }
 
         private void Shield(TurnUnit source, TurnUnit target, double value)
         {
             int before = target.shield;
-            target.shield = Math.Min(MaxShield, before + Round(value));
+            target.shield = Math.Min(target.ShieldCap, before + Round(value));
             if (target.shield != before) Log(TurnEventKind.Shield, source.slot, target, target.shield - before);
         }
 
@@ -472,17 +622,17 @@ namespace MythicChronicles
             return result;
         }
 
-        private bool TeamHas(int team, HeroPassive passive)
+        private TurnUnit Holder(int team, HeroPassive first, HeroPassive second)
         {
             foreach (TurnUnit u in units)
-                if (u.team == team && u.Alive && u.kit.passive == passive) return true;
-            return false;
+                if (u.team == team && u.Alive && (u.passive == first || u.passive == second)) return u;
+            return null;
         }
 
         private static TurnUnit Lowest(List<TurnUnit> list)
         {
             TurnUnit best = null;
-            foreach (TurnUnit u in list) if (best == null || u.hp < best.hp) best = u;
+            foreach (TurnUnit u in list) if (best == null || (long)u.hp * best.maxHp < (long)best.hp * u.maxHp) best = u;
             return best;
         }
 
