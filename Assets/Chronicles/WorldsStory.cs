@@ -78,7 +78,7 @@ namespace MythicChronicles
                 "Morgana and Athena disagree on the price of certainty.",
                 "The court chooses to write a new oath.",
                 "The mist turns into a river of ink.",
-                "The Hollow Knight returns the fifth thread."
+                "The Oathless Knight returns the fifth thread."
             },
             new[]
             {

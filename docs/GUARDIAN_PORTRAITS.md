@@ -10,5 +10,5 @@ same file name replaces one without code changes.
 | 2 | The Marble Oracle | `apollo` | veined, cracked marble with glowing eyes |
 | 3 | The Rootbound Warden | `odin` | bark and moss tones, glowing sap |
 | 4 | The Mirror Dragon | `apep` | the serpent facing its own reflection |
-| 5 | The Hollow Knight | `lancelot` | cold mist, an empty suit with two lights |
+| 5 | The Oathless Knight | `lancelot` | cold mist, an empty suit with two lights |
 | 6 | The Unwritten King | `alexander` | ink fading into a blank page |

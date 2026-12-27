@@ -77,7 +77,7 @@ namespace MythicChronicles
             new ChapterDefinition(2, "The Starless Agora", Origin.Greece, "Ancient oracles begin to remember futures that never happened.", "The Marble Oracle"),
             new ChapterDefinition(3, "Ashes of Yggdrasil", Origin.Norse, "The great tree sheds leaves from worlds not yet born.", "The Rootbound Warden"),
             new ChapterDefinition(4, "The Mirror of Dawn", Origin.EastAsia, "The rising sun reflects the wrong century.", "The Mirror Dragon"),
-            new ChapterDefinition(5, "The Crown in the Mist", Origin.Folklore, "A kingdom's stories are being rewritten.", "The Hollow Knight"),
+            new ChapterDefinition(5, "The Crown in the Mist", Origin.Folklore, "A kingdom's stories are being rewritten.", "The Oathless Knight"),
             new ChapterDefinition(6, "The Last Chronicle", Origin.History, "Heroes from every age unite to repair the Loom of Ages.", "The Unwritten King")
         };
 
