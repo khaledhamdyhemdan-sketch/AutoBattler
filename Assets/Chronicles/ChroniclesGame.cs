@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using GUI = MythicChronicles.ComicGui;
 
 namespace MythicChronicles
 {
     // Integrated campaign navigation. Current IMGUI layout is a functional scaffold
     // to be replaced by production UI Toolkit art without changing progression logic.
-    public sealed class ChroniclesGame : MonoBehaviour
+    public sealed partial class ChroniclesGame : MonoBehaviour
     {
         private enum Page { Home, More, Events, Shop, Mailbox, Chapters, Trials, Towers, Raid, Labyrinth, ArenaTraining, Bounty, Legacy, ElementalGates, EventAdventure, SeasonPass, Leaderboards, Guild, Friends, Tournament, StageStory, Heroes, HeroDetails, Formation, Skins, Gear, Forge, Training, Runes, SignatureWeapon, RelicVault, Summon, Quests, WeeklyQuests, Achievements, Idle, Login, Settings, Battle, Results }
         private Page page = Page.Home;
@@ -48,9 +49,8 @@ namespace MythicChronicles
         private Vector2 chapterScroll, moreScroll, rosterScroll, formationScroll, gearScroll, runeScroll;
         private GUIStyle heading, subtitle, tiny, pageDesc;
         private GUIStyle rowText, tinyCenter, cellText;
-        private GUIStyle bigButton;
-        private Texture2D panelTex;
-        private Texture2D buttonNormalTex, buttonHoverTex, buttonPressedTex, boxTex;
+        private GUIStyle bigButton, giftButton;
+        private ComicSurface menuSurface;
         private float panelWidth = 540f;
 
         private void Awake()
@@ -70,7 +70,12 @@ namespace MythicChronicles
             menuCamera.backgroundColor = new Color(.06f, .045f, .11f);
             menuCamera.orthographic = true;
             menuCamera.orthographicSize = 6f;
-            cameraObject.transform.position = new Vector3(0f, 0f, -10f);
+            menuCamera.depth = 20f; // Results cover the battle that just ended.
+            // Away from the battlefield, so each camera sees only its own screen.
+            cameraObject.transform.position = new Vector3(0f, 500f, -10f);
+            menuSurface = new GameObject("Menu Screen").AddComponent<ComicSurface>();
+            menuSurface.fontPixels = 44;
+            menuSurface.transform.SetParent(transform, false);
             menuAudio = cameraObject.AddComponent<AudioListener>();
             progress = new PlayerProgressService();
             // Portraits show the equipped skin wherever a hero is drawn.
@@ -127,129 +132,159 @@ namespace MythicChronicles
             cellText = new GUIStyle(tiny) { fontSize = 11, wordWrap = true,
                 alignment = TextAnchor.MiddleCenter,
                 padding = new RectOffset(1, 1, 1, 1) };
-            // Original dark-violet / antique-gold Alpha theme. Only lightweight
-            // runtime textures are used, so no third-party game art is copied.
-            buttonNormalTex = MakePlate(new Color(.19f, .16f, .35f),
-                new Color(.105f, .09f, .215f), new Color(.60f, .46f, .29f), 9);
-            buttonHoverTex = MakePlate(new Color(.30f, .22f, .46f),
-                new Color(.18f, .14f, .30f), new Color(.90f, .71f, .38f), 9);
-            buttonPressedTex = MakePlate(new Color(.13f, .10f, .26f),
-                new Color(.10f, .07f, .20f), new Color(.93f, .76f, .44f), 9);
-            boxTex = MakePlate(new Color(.12f, .095f, .22f, .91f),
-                new Color(.075f, .065f, .16f, .88f),
-                new Color(.37f, .29f, .45f, .87f), 8);
-
-            GUI.skin.button.normal.background = buttonNormalTex;
-            GUI.skin.button.hover.background = buttonHoverTex;
-            GUI.skin.button.active.background = buttonPressedTex;
-            GUI.skin.button.focused.background = buttonHoverTex;
-            GUI.skin.button.border = new RectOffset(10, 10, 10, 10);
-            GUI.skin.button.fontSize = 15;
-            GUI.skin.button.wordWrap = true;
-            GUI.skin.button.normal.textColor = new Color(.96f, .93f, .84f);
-            GUI.skin.button.hover.textColor = Color.white;
-            GUI.skin.button.active.textColor = new Color(1f, .87f, .49f);
-            GUI.skin.box.normal.background = boxTex;
-            GUI.skin.box.border = new RectOffset(10, 10, 10, 10);
-            // Illustrated ornate panel art replaces the procedural plate for
-            // every GUI.Box panel in the game (9-sliced at the corners).
-            Texture2D ornatePanelArt = OrnateGuiSkin.Art("panel_frame");
-            if (ornatePanelArt != null)
-            {
-                GUI.skin.box.normal.background = ornatePanelArt;
-                GUI.skin.box.border = new RectOffset(44, 44, 44, 44);
-            }
-            GUI.skin.box.fontSize = 14;
-            GUI.skin.box.wordWrap = true;
-            GUI.skin.box.normal.textColor = new Color(.90f, .87f, .98f);
-            // Authored ornate art overrides the procedural plates globally, so
-            // every page gets framed buttons and panels without per-page edits.
-            Texture2D btnArt = OrnateGuiSkin.Art("btn_primary");
-            if (btnArt != null)
-            {
-                GUI.skin.button.normal.background = btnArt;
-                GUI.skin.button.hover.background = btnArt;
-                GUI.skin.button.active.background = btnArt;
-                GUI.skin.button.focused.background = btnArt;
-                GUI.skin.button.border = new RectOffset(0, 0, 0, 0);
-                GUI.skin.button.normal.textColor = OrnateGuiSkin.GoldBright;
-            }
-            bigButton = new GUIStyle(GUI.skin.button) {
+            bigButton = new GUIStyle(GUI.skin.button) { name = GUI.Action,
                 fontSize = 18, fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            panelTex = new Texture2D(2, 128, TextureFormat.RGBA32, false);
-            panelTex.wrapMode = TextureWrapMode.Clamp;
-            panelTex.filterMode = FilterMode.Bilinear;
-            for (int y = 0; y < 128; y++)
-            {
-                float p = y / 127f;
-                Color shade = Color.Lerp(new Color(.060f, .044f, .13f),
-                    new Color(.135f, .105f, .24f), p);
-                shade = Color.Lerp(shade,
-                    new Color(.08f, .06f, .17f), .18f + .19f * Mathf.Sin(p * 3f));
-                panelTex.SetPixel(0, y, shade);
-                panelTex.SetPixel(1, y, shade);
-            }
-            panelTex.Apply(false);
-        }
-
-        private static Texture2D MakePlate(Color top, Color bottom,
-            Color outline, int radius)
-        {
-            const int width = 96, height = 56;
-            Texture2D texture = new Texture2D(width, height,
-                TextureFormat.RGBA32, false);
-            texture.wrapMode = TextureWrapMode.Clamp;
-            texture.filterMode = FilterMode.Bilinear;
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++)
-                {
-                    float nearestX = Mathf.Clamp(x, radius, width - radius - 1);
-                    float nearestY = Mathf.Clamp(y, radius, height - radius - 1);
-                    float dx = x - nearestX, dy = y - nearestY;
-                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (distance > radius + .2f)
-                    {
-                        texture.SetPixel(x, y, Color.clear);
-                        continue;
-                    }
-                    Color fill = Color.Lerp(bottom, top, y / (float)(height - 1));
-                    if (distance > radius - 1.8f ||
-                        x < 2 || y < 2 || x >= width - 2 || y >= height - 2)
-                        fill = Color.Lerp(fill, outline, .87f);
-                    texture.SetPixel(x, y, fill);
-                }
-            texture.Apply(false);
-            return texture;
+            giftButton = new GUIStyle(bigButton) { fontSize = 15 };
         }
 
         private void OnDestroy()
         {
-            if (panelTex != null) Destroy(panelTex);
-            if (boxTex != null) Destroy(boxTex);
-            if (buttonNormalTex != null) Destroy(buttonNormalTex);
-            if (buttonHoverTex != null) Destroy(buttonHoverTex);
-            if (buttonPressedTex != null) Destroy(buttonPressedTex);
             ChroniclesHeroPortrait.Clear();
             ChroniclesPortraitAssets.EquippedSkinResolver = null;
+        }
+
+        /// <summary>The launch-event card covers Home until it is dismissed for the day.</summary>
+        private bool SplashUp
+        {
+            get
+            {
+                return page == Page.Home && !eventSplashDone &&
+                    PlayerPrefs.GetString("chronicles_splash_day", "") != DateTime.UtcNow.ToString("yyyyMMdd");
+            }
         }
 
         private void OnGUI()
         {
             if (progress == null) return;
             InitializeStyles();
-            Matrix4x4 matrix = GUI.matrix;
-            Color oldColor = GUI.color;
-            float scale;
-            GUI.matrix = ChroniclesViewport.Matrix(
-                Screen.safeArea, Screen.width, Screen.height, out scale);
-            GUI.color = Color.white;
+            Matrix4x4 matrix = UnityEngine.GUI.matrix;
+            float scale, extra;
+            Rect screen = Fit(Screen.safeArea, Screen.width, Screen.height, out scale, out extra);
+            UnityEngine.GUI.matrix = Matrix4x4.TRS(new Vector3(-screen.x * scale, -screen.y * scale, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
+            // Battles lay themselves out on the centred page.
+            if (page == Page.Battle) UnityEngine.GUI.matrix = ChroniclesViewport.Matrix(Screen.safeArea, Screen.width, Screen.height, out scale);
+            // Battles draw themselves; every other page is painted on the menu screen.
+            bool paint = page != Page.Battle && Event.current.type == EventType.Repaint;
+            if (page != Page.Battle && !menuCamera.enabled) menuCamera.enabled = true;
+            GUI.Begin(paint ? menuSurface.Begin() : null, screen, extra, true);
+            DrawPage(scale);
+            GUI.End();
+            if (paint) menuSurface.Show(menuCamera, screen.width, screen.height);
+            UnityEngine.GUI.matrix = matrix;
+            UnityEngine.GUI.enabled = true;
+        }
 
-            bool splashUp = page == Page.Home && !eventSplashDone &&
-                PlayerPrefs.GetString("chronicles_splash_day", "") != DateTime.UtcNow.ToString("yyyyMMdd");
+#if UNITY_EDITOR
+        /// <summary>Paints one page without input, for CI captures.</summary>
+        public void Capture(string pageName, Camera view, PlayerProgressService sample, string heroId, int width, int height)
+        {
+            progress = sample; selectedHero = heroId; notice = ""; eventSplashDone = true; showHeroSkills = true;
+            page = lastDrawnPage = (Page)Enum.Parse(typeof(Page), pageName);
+            pageFadeT = 0f;
+            storyStartedAt = -100f;
+            InitializeStyles();
+            if (menuSurface == null) { menuSurface = new GameObject("Menu Screen").AddComponent<ComicSurface>(); menuSurface.fontPixels = 44; menuSurface.transform.SetParent(transform, false); }
+            float scale, extra;
+            Rect screen = Fit(new Rect(0, 0, width, height), width, height, out scale, out extra);
+            GUI.Begin(menuSurface.Begin(), screen, extra, false);
+            DrawPage(scale);
+            GUI.End();
+            menuSurface.Show(view, screen.width, screen.height);
+        }
+#endif
+
+        // Pages start at the top of the safe area. Returns the screen in page units, and the
+        // height left under the page on tall phones.
+        private static Rect Fit(Rect safe, int width, int height, out float scale, out float extra)
+        {
+            Rect region = ChroniclesViewport.ContentRect(safe, width, height);
+            scale = region.width / ChroniclesViewport.Width;
+            float top = Mathf.Min(region.y, Mathf.Max(0f, height - safe.yMax));
+            extra = Mathf.Max(0f, (region.y - top) * 2f / scale);
+            return new Rect(-region.x / scale, -top / scale, width / scale, height / scale);
+        }
+
+        // These pages use a tall phone's extra height; the rest sit in the middle of it.
+        private static bool Stretches(Page shown)
+        {
+            return shown == Page.Home || shown == Page.Heroes || shown == Page.HeroDetails || shown == Page.Formation ||
+                shown == Page.Summon || shown == Page.Chapters || shown == Page.More;
+        }
+
+        // Where each side page's title was laid out; DrawPage lifts it up under the header.
+        private static int TitleTop(Page shown)
+        {
+            switch (shown)
+            {
+                case Page.Legacy: return 214;
+                case Page.ElementalGates: return 214;
+                case Page.EventAdventure: return 214;
+                case Page.SeasonPass: return 214;
+                case Page.Leaderboards: return 214;
+                case Page.Guild: return 214;
+                case Page.Friends: return 214;
+                case Page.Tournament: return 214;
+                case Page.Bounty: return 214;
+                case Page.Shop: return 214;
+                case Page.Mailbox: return 215;
+                case Page.ArenaTraining: return 220;
+                case Page.Labyrinth: return 213;
+                case Page.Raid: return 219;
+                case Page.Trials: return 191;
+                case Page.Towers: return 189;
+                case Page.Skins: return 245;
+                case Page.Gear: return 236;
+                case Page.Forge: return 238;
+                case Page.Training: return 244;
+                case Page.SignatureWeapon: return 245;
+                case Page.RelicVault: return 244;
+                case Page.Runes: return 244;
+                case Page.Quests: return 249;
+                case Page.Achievements: return 244;
+                case Page.Idle: return 275;
+                case Page.Login: return 228;
+                case Page.Events: return 224;
+                case Page.Settings: return 254;
+                case Page.WeeklyQuests: return 249;
+                default: return 0;
+            }
+        }
+
+        // Pages whose list grows with the screen. The rest are short and sit a little lower.
+        private static bool HasList(Page shown)
+        {
+            switch (shown)
+            {
+                case Page.EventAdventure:
+                case Page.SeasonPass:
+                case Page.Leaderboards:
+                case Page.Guild:
+                case Page.Bounty:
+                case Page.Shop:
+                case Page.Mailbox:
+                case Page.Trials:
+                case Page.Towers:
+                case Page.Forge:
+                case Page.RelicVault:
+                case Page.Runes:
+                case Page.Gear:
+                case Page.Achievements:
+                case Page.Quests:
+                case Page.WeeklyQuests:
+                    return true;
+                default: return false;
+            }
+        }
+
+        // Height the lift and a tall phone add to a side page's list.
+        private float room;
+
+        private void DrawPage(float scale)
+        {
+            bool splashUp = SplashUp;
             if (page != Page.Battle && page != Page.Results)
             {
-                GUI.DrawTexture(new Rect(0, 0, 540, 960), panelTex);
                 OrnateGuiSkin.ScreenBackground(
                     page == Page.Home ? "bg_home" :
                     page == Page.Summon ? "bg_summon" : "bg_menu");
@@ -257,6 +292,17 @@ namespace MythicChronicles
                 Header();
                 GUI.enabled = true;
             }
+            Page drawn = page;
+            if (drawn != Page.Battle && drawn != Page.Results && !progress.Data.tutorialCompleted) GUI.Reserve(GuidePanel);
+            float shift = drawn == Page.Battle || Stretches(drawn) ? 0f : GUI.Extra * .5f;
+            int top = TitleTop(drawn);
+            room = 0f;
+            if (top > 0)
+            {
+                room = top - 186f + GUI.Extra;
+                shift = 186f - top + (HasList(drawn) ? 0f : room * .3f);
+            }
+            if (shift != 0f) GUI.Shift(shift);
             switch (page)
             {
                 case Page.Home: GUI.enabled = !splashUp; Home(); GUI.enabled = true; break;
@@ -300,8 +346,11 @@ namespace MythicChronicles
                 case Page.Battle: BattleHud(scale); break;
                 case Page.Results: Results(); break;
             }
+            if (shift != 0f) GUI.Shift(-shift);
+            if (drawn != Page.Battle && drawn != Page.Results) Notice();
             if (page == Page.Home && !eventSplashDone)
                 EventSplash();
+            GUI.Reserve(default(Rect));
             if (page != Page.Battle && page != Page.Results)
                 TutorialOverlay();
             // Smooth page transitions: short black fade on every page switch
@@ -310,20 +359,18 @@ namespace MythicChronicles
             if (pageFadeT > 0f)
             {
                 pageFadeT = Mathf.Max(0f, pageFadeT - Time.deltaTime * 3.2f);
-                GUI.color = new Color(0f, 0f, 0f, pageFadeT * .9f);
-                GUI.DrawTexture(new Rect(0f, 0f, 540f, 960f),
-                    Texture2D.whiteTexture);
+                GUI.Flood(new Color(0f, 0f, 0f, pageFadeT * .9f));
             }
-            GUI.color = oldColor;
-            GUI.matrix = matrix;
         }
+
+        private static readonly Rect GuidePanel = new Rect(125, 170, 395, 103);
 
         private void TutorialOverlay()
         {
             if (progress == null || progress.Data.tutorialCompleted) return;
             int step = Mathf.Clamp(progress.Data.tutorialStep, 0,
                 ChroniclesTutorial.StepCount - 1);
-            GUI.Box(new Rect(125, 170, 395, 103), "", OrnateGuiSkin.RowBox());
+            GUI.Box(GuidePanel, "", OrnateGuiSkin.RowBox());
             GUI.Label(new Rect(132, 175, 379, 50),
                 "GUIDE " + (step + 1) + "/" + ChroniclesTutorial.StepCount +
                 "  •  " + ChroniclesTutorial.Description(step), tiny);
@@ -354,193 +401,25 @@ namespace MythicChronicles
 
         private void Header()
         {
-            OrnateGuiSkin.Title(new Rect(20, 12, 500, 48), "CHRONICLES OF THE LOOM", 26);
-            GUIStyle subtitleShadow = new GUIStyle(subtitle);
-            subtitleShadow.normal.textColor = new Color(0f, 0f, 0f, .8f);
-            if (page == Page.Home) {
-            GUI.Label(new Rect(26, 87, 490, 34), "An original crossover of myths, legends and histories", subtitleShadow);
-            GUI.Label(new Rect(25, 85, 490, 34), "An original crossover of myths, legends and histories", subtitle);
-            }
-            OrnateGuiSkin.Bar(new Rect(15, 112, 510, 55));
-            GUIStyle currency = new GUIStyle(tiny) {
-                alignment = TextAnchor.MiddleLeft, fontSize = 17 };
-            currency.normal.textColor = OrnateGuiSkin.GoldBright;
-            DrawCurrency(30, 118, "icon_gold_gems", progress.Data.gold, currency);
-            DrawCurrency(158, 118, "icon_gems", progress.Data.gems, currency);
-            DrawCurrency(288, 118, "icon_ticket_gold", progress.Data.summonTickets, currency);
-            DrawCurrency(425, 118, "icon_stamina", progress.CurrentStamina(), currency);
-            if (page != Page.Home && GUI.Button(new Rect(20, 64, 105, 42), "HOME")) GoHome();
-            if (!string.IsNullOrEmpty(notice))
-            {
-                // Toast with a dark backing so it never bleeds into panels below.
-                GUI.Box(new Rect(20, 901, 500, 47), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(28, 903, 484, 43), notice, subtitle);
-            }
+            OrnateGuiSkin.Title(new Rect(36, 14, 468, 44), "CHRONICLES OF THE LOOM", 27);
+            if (page == Page.Home)
+                GUI.Label(new Rect(26, 66, 490, 34), "An original crossover of myths, legends and histories", subtitle);
+            OrnateGuiSkin.Bar(new Rect(GUI.Screen.x, 114, GUI.Screen.width, 50));
+            GUIStyle currency = Styled(tiny, 19, TextAnchor.MiddleLeft, new Color(1f, .93f, .72f));
+            DrawCurrency(18, 119, "icon_gold_gems", progress.Data.gold, currency);
+            DrawCurrency(158, 119, "icon_gems", progress.Data.gems, currency);
+            DrawCurrency(292, 119, "icon_ticket_gold", progress.Data.summonTickets, currency);
+            DrawCurrency(420, 119, "icon_stamina", progress.CurrentStamina(), currency);
+            if (page != Page.Home && GUI.Button(new Rect(20, 64, 110, 42), "HOME", OrnateGuiSkin.ButtonStyle())) GoHome();
         }
 
-        private void Home()
+        private void Notice()
         {
-            GUIStyle plateStyle = new GUIStyle(subtitle) {
-                alignment = TextAnchor.MiddleCenter };
-            plateStyle.normal.textColor = OrnateGuiSkin.GoldBright;
-
-            // Khalid's own boss artwork comes alive: a breathing red aura
-            // around the boss, glowing eyes, drifting red embers in the sky.
-            OrnateGuiSkin.PulseGlow(new Rect(140, 0, 260, 270),
-                new Color(1f, .18f, .12f, .5f), 1.3f);
-            OrnateGuiSkin.PulseGlow(new Rect(190, 40, 160, 190),
-                new Color(1f, .1f, .08f, .45f), 2.1f);
-            OrnateGuiSkin.PulseGlow(new Rect(244, 130, 22, 14),
-                new Color(1f, .08f, .08f, .9f), 3.2f);
-            OrnateGuiSkin.PulseGlow(new Rect(270, 130, 22, 14),
-                new Color(1f, .08f, .08f, .9f), 3.2f);
-            OrnateGuiSkin.Embers(new Rect(0, 0, 540, 430), 14, .03f,
-                new Color(1f, .3f, .18f, .55f));
-
-            // The doors are the buildings inside the scene itself: invisible
-            // hotspots over each named building, with a glowing label plate.
-            if (SceneDoor(new Rect(100, 170, 110, 135),
-                new Rect(103, 288, 130, 28), "ARENA",
-                progress.Data.lastClearedStage < 10, "CLEAR STORY 10"))
-            {
-                inArenaTraining = false; page = Page.ArenaTraining;
-            }
-            if (SceneDoor(new Rect(90, 370, 180, 180),
-                new Rect(120, 516, 130, 28), "ELITE DARK"))
-            {
-                inTower = false; activeTrialMode = TrialMode.Normal;
-                chapterScroll = Vector2.zero; page = Page.Trials;
-            }
-            bool ch1Open = progress.Data.lastClearedStage >= 10;
-            if (SceneDoor(new Rect(415, 190, 120, 150),
-                new Rect(408, 316, 130, 28), "LABYRINTH",
-                !ch1Open, "CLEAR STORY 10"))
-            {
-                inLabyrinth = false; page = Page.Labyrinth;
-            }
-            if (SceneDoor(new Rect(415, 395, 120, 170),
-                new Rect(408, 548, 130, 28), "TOWERS",
-                !ch1Open, "CLEAR STORY 10"))
-            {
-                inTower = false; chapterScroll = Vector2.zero;
-                page = Page.Towers;
-            }
-            if (SceneDoor(new Rect(210, 70, 130, 170),
-                new Rect(207, 238, 130, 28), "WORLD BOSS",
-                !ch1Open, "CLEAR STORY 10"))
-            {
-                inRaid = false; page = Page.Raid;
-            }
-            if (SceneDoor(new Rect(190, 604, 190, 44),
-                new Rect(220, 610, 130, 28),
-                progress.CanClaimDailyLogin() ? "FREE GIFT!" : "DAILY GIFT"))
-                page = Page.Login;
-
-            ChapterDefinition chapter = WorldsCatalog.Chapters[
-                Mathf.Clamp(progress.Data.lastClearedStage / 10, 0,
-                    WorldsCatalog.Chapters.Length - 1)];
-            OrnateGuiSkin.Embers(new Rect(0, 180, 540, 300), 10, .04f,
-                new Color(1f, .85f, .5f, .8f));
-            // Story progress as clean shadowed text, no frame.
-            GUI.DrawTexture(new Rect(120, 652, 300, 36),
-                OrnateGuiSkin.Glow("story_shade", new Color(0f, 0f, 0f, .5f)));
-            GUIStyle storyStyle = new GUIStyle(subtitle) {
-                alignment = TextAnchor.MiddleCenter };
-            storyStyle.normal.textColor = OrnateGuiSkin.GoldBright;
-            GUI.Label(new Rect(42, 656, 456, 30),
-                "STORY " + progress.Data.lastClearedStage +
-                "/60  •  " + chapter.title, storyStyle);
-            OrnateGuiSkin.PulseGlow(new Rect(35, 696, 471, 96),
-                new Color(1f, .82f, .42f, .8f));
-            if (GUI.Button(new Rect(49, 708, 443, 72),
-                "BATTLE   •   STORY", OrnateGuiSkin.ButtonStyle()))
-            {
-                inTower = false;
-                inRaid = false;
-                inLabyrinth = false;
-                inArenaTraining = false;
-                activeTrialMode = TrialMode.Normal;
-                chapterScroll = StoryMapScroll();
-                page = Page.Chapters;
-            }
-
-            // Bottom navigation follows common mobile hero-RPG conventions.
-            GUIStyle navStyle = new GUIStyle(OrnateGuiSkin.ButtonStyle());
-            navStyle.wordWrap = false;
-            navStyle.fontSize = 12;
-            navStyle.clipping = TextClipping.Overflow;
-            OrnateGuiSkin.Bar(new Rect(12, 802, 516, 85));
-            if (GUI.Button(new Rect(18, 813, 80, 61), "HOME", navStyle))
-                page = Page.Home;
-            if (GUI.Button(new Rect(102, 813, 80, 61), "HEROES", navStyle))
-                page = Page.Heroes;
-            if (GUI.Button(new Rect(186, 813, 80, 61), "STORY", navStyle))
-            {
-                inTower = false; activeTrialMode = TrialMode.Normal;
-                chapterScroll = StoryMapScroll();
-                page = Page.Chapters;
-            }
-            if (GUI.Button(new Rect(270, 813, 80, 61), "SUMMON", navStyle))
-                page = Page.Summon;
-            if (GUI.Button(new Rect(354, 813, 80, 61), "EVENTS", navStyle))
-                page = Page.Events;
-            if (GUI.Button(new Rect(438, 813, 80, 61), "MORE", navStyle))
-                page = Page.More;
-        }
-
-        // Draws a door over a building inside the Home scene: a soft idle
-        // glow plus a small label plate, and an invisible tap hotspot on the
-        // building itself. Returns true when tapped.
-        private bool SceneDoor(Rect hotspot, Rect labelRect, string label)
-        {
-            return SceneDoor(hotspot, labelRect, label, false, "");
-        }
-
-        private bool SceneDoor(Rect hotspot, Rect labelRect, string label,
-            bool locked, string lockHint)
-        {
-            // Slim dark text backing instead of an ornate frame, so the
-            // scene stays clean and the label stays readable.
-            // Soft glow backing only: hard-edged dark rectangles read as
-            // glitches over the scene art.
-            GUI.DrawTexture(new Rect(labelRect.x - 14f, labelRect.y - 6f,
-                labelRect.width + 28f, labelRect.height + 12f),
-                OrnateGuiSkin.Glow("door_label_bg",
-                    new Color(0f, 0f, 0f, .8f)));
-            if (locked)
-            {
-                // Darken the building and pin a lock plate on it, like the
-                // reference home-city screens do for gated buildings.
-                Color pre = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, .7f);
-                GUI.DrawTexture(new Rect(hotspot.x - 10f, hotspot.y - 10f,
-                    hotspot.width + 20f, hotspot.height + 20f),
-                    OrnateGuiSkin.Glow("door_lock_shade",
-                        new Color(0f, 0f, 0f, .7f)));
-                GUI.color = pre;
-                // Keep the lock plate below the currency bar (bottom at ~170).
-                Rect plate = new Rect(Mathf.Clamp(hotspot.center.x - 70f, 4f, 396f),
-                    Mathf.Max(hotspot.center.y - 22f, 182f), 140f, 44f);
-                GUI.DrawTexture(new Rect(plate.x - 22f, plate.y - 14f,
-                    plate.width + 44f, plate.height + 28f),
-                    OrnateGuiSkin.Glow("door_lock_bg2",
-                        new Color(0f, 0f, 0f, .92f)));
-                OrnateGuiSkin.PulseGlow(plate,
-                    new Color(.8f, .8f, .8f, .8f), 2.2f);
-                GUIStyle lockStyle = new GUIStyle(tiny) {
-                    alignment = TextAnchor.MiddleCenter, fontSize = 12 };
-                lockStyle.normal.textColor = new Color(.92f, .92f, .95f);
-                lockStyle.wordWrap = false; lockStyle.clipping = TextClipping.Overflow;
-                GUI.Label(plate, "LOCKED\n" + lockHint, lockStyle);
-                return false;
-            }
-            OrnateGuiSkin.PulseGlow(labelRect,
-                OrnateGuiSkin.GoldBright, 1.6f);
-            GUIStyle labelStyle = new GUIStyle(subtitle) {
-                alignment = TextAnchor.MiddleCenter, fontSize = 15 };
-            labelStyle.normal.textColor = OrnateGuiSkin.GoldBright;
-            GUI.Label(labelRect, label, labelStyle);
-            return GUI.Button(hotspot, "", GUIStyle.none);
+            if (string.IsNullOrEmpty(notice)) return;
+            // Below the page, except on Home where the navigation bar is.
+            float y = page == Page.Home ? 562f : 906f + GUI.Extra;
+            GUI.Box(new Rect(20, y, 500, 46), "", OrnateGuiSkin.RowBox());
+            GUI.Label(new Rect(28, y + 2f, 484, 42), notice, subtitle);
         }
 
         private void More()
@@ -564,13 +443,13 @@ namespace MythicChronicles
                 "TOURNAMENT", "SETTINGS"
             };
             int rows = (names.Length + 1) / 2;
-            moreScroll = GUI.BeginScrollView(new Rect(19, 340, 505, 545),
+            moreScroll = GUI.BeginScrollView(new Rect(19, 340, 505, 555 + GUI.Extra),
                 moreScroll, new Rect(0, 0, 471, rows * 80f));
             for (int i = 0; i < names.Length; i++)
             {
                 int row = i / 2, col = i % 2;
                 float x = 15 + col * 236f, y = 4 + row * 80f;
-                if (!GUI.Button(new Rect(x, y, 224, 70), names[i], bigButton))
+                if (!GUI.Button(new Rect(x, y, 224, 70), names[i], OrnateGuiSkin.ButtonStyle()))
                     continue;
                 switch (i)
                 {
@@ -669,7 +548,7 @@ namespace MythicChronicles
                 GUI.Label(new Rect(44, y + 8, 320, 28),
                     ChroniclesElementalGates.GateName(element) + "  •  LV " + level,
                     subtitle);
-                GUI.Label(new Rect(44, y + 40, 330, 34),
+                GUI.Label(new Rect(44, y + 36, 330, 38),
                     open ? "Rewards: " + ChroniclesElementalGates.RewardLabel(level,
                         !gate.firstClears.Contains(level)) :
                         ChroniclesElementalGates.OpensLabel(element), tiny);
@@ -711,7 +590,7 @@ namespace MythicChronicles
                 tiny);
             float contentHeight = ChroniclesEventAdventures.Stages * 74f + 44f +
                 ChroniclesEventAdventures.MilestoneThresholds.Length * 68f;
-            gearScroll = GUI.BeginScrollView(new Rect(19, 392, 505, 493),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 392, 505, 493 + room),
                 gearScroll, new Rect(0, 0, 471, contentHeight));
             float y = 8f;
             for (int stage = 1; stage <= ChroniclesEventAdventures.Stages; stage++)
@@ -776,7 +655,7 @@ namespace MythicChronicles
                 "\nSeason resets in " + left.Days + "d " + left.Hours +
                 "h. Earn XP from battles and quest claims.", pageDesc);
             float contentHeight = ChroniclesBattlePass.Levels * 58f;
-            gearScroll = GUI.BeginScrollView(new Rect(19, 348, 505, 537),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 348, 505, 537 + room),
                 gearScroll, new Rect(0, 0, 471, contentHeight));
             for (int i = 1; i <= ChroniclesBattlePass.Levels; i++)
             {
@@ -825,9 +704,9 @@ namespace MythicChronicles
             var board = ChroniclesLeaderboards.Build(boardId, "YOU", playerScore,
                 System.DateTime.UtcNow);
             int rank = ChroniclesLeaderboards.PlayerRank(board);
-            GUI.Label(new Rect(29, 376, 479, 30),
+            GUI.Label(new Rect(29, 372, 296, 42),
                 "YOUR RANK: #" + rank + " / " + board.Count +
-                "  •  Weekly reward: " + ChroniclesLeaderboards.RankRewardLabel(rank),
+                "\nWeekly reward: " + ChroniclesLeaderboards.RankRewardLabel(rank),
                 subtitle);
             GUI.enabled = true;
             if (GUI.Button(new Rect(330, 372, 180, 40), "CLAIM WEEKLY"))
@@ -837,7 +716,7 @@ namespace MythicChronicles
                     "Weekly ranking reward: " + lbLabel :
                     "Weekly reward already claimed.";
             }
-            gearScroll = GUI.BeginScrollView(new Rect(19, 420, 505, 465),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 420, 505, 465 + room),
                 gearScroll, new Rect(0, 0, 471, board.Count * 44f));
             for (int i = 0; i < board.Count; i++)
             {
@@ -904,7 +783,7 @@ namespace MythicChronicles
                 page = Page.Formation;
             }
             GUI.enabled = true;
-            gearScroll = GUI.BeginScrollView(new Rect(19, 592, 505, 214),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 592, 505, 294 + room),
                 gearScroll, new Rect(0, 0, 471,
                     ChroniclesGuild.BossMilestones.Length * 58f + 8f));
             float my = 4f;
@@ -1026,7 +905,7 @@ namespace MythicChronicles
                 "Dispatch heroes on timed missions. New bounties daily (UTC).",
                 pageDesc);
             var daily = ChroniclesBounty.DailyBounties(System.DateTime.UtcNow);
-            gearScroll = GUI.BeginScrollView(new Rect(19, 330, 505, 550),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 330, 505, 550 + room),
                 gearScroll, new Rect(0, 0, 471, daily.Count * 105));
             for (int i = 0; i < daily.Count; i++)
             {
@@ -1082,7 +961,7 @@ namespace MythicChronicles
                 "OFFLINE SHOP • NO REAL-MONEY PURCHASES" +
                 "\nGOLD " + progress.Data.gold + "  •  GEMS " + progress.Data.gems,
                 pageDesc);
-            gearScroll = GUI.BeginScrollView(new Rect(19, 343, 505, 537),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 343, 505, 537 + room),
                 gearScroll, new Rect(0, 0, 471, ChroniclesShop.Offers.Length * 105));
             for (int i = 0; i < ChroniclesShop.Offers.Length; i++)
             {
@@ -1118,7 +997,7 @@ namespace MythicChronicles
             GUI.Label(new Rect(31, 279, 477, 58),
                 progress.UnclaimedMailCount() + " UNCLAIMED REWARD MESSAGES" +
                 "\nOffline inbox. Future server notices are not active.", pageDesc);
-            gearScroll = GUI.BeginScrollView(new Rect(19, 353, 505, 529),
+            gearScroll = GUI.BeginScrollView(new Rect(19, 353, 505, 529 + room),
                 gearScroll, new Rect(0, 0, 471, Mathf.Max(529,
                     progress.Data.mailbox.Count * 145 + 8)));
             for (int i = 0; i < progress.Data.mailbox.Count; i++)
@@ -1250,9 +1129,9 @@ namespace MythicChronicles
                 float y = 558 + i * 129;
                 GUI.Box(new Rect(32, y, 478, 114), "", OrnateGuiSkin.RowBox());
                 GUI.Label(new Rect(43, y + 8, 454, 51), option.title, rowText);
-                GUI.Label(new Rect(44, y + 58, 459, 47),
+                GUI.Label(new Rect(44, y + 56, 318, 50),
                     option.description, tiny);
-                if (GUI.Button(new Rect(371, y + 75, 122, 34),
+                if (GUI.Button(new Rect(371, y + 62, 122, 42),
                     option.RequiresBattle ? "FIGHT" : "CHOOSE"))
                 {
                     if (option.RequiresBattle)
@@ -1326,7 +1205,7 @@ namespace MythicChronicles
                 "\nClear Normal chapters to unlock Elite; defeat Elite bosses to unlock Dark.",
                 subtitle);
             chapterScroll = GUI.BeginScrollView(
-                new Rect(20, 310, 500, 580), chapterScroll,
+                new Rect(20, 310, 500, 580 + room), chapterScroll,
                 new Rect(0, 0, 475, WorldsCatalog.Chapters.Length * 192));
             for (int i = 0; i < WorldsCatalog.Chapters.Length; i++)
             {
@@ -1381,7 +1260,7 @@ namespace MythicChronicles
                 "Seven mythological towers • 100 floors each\n" +
                 "A team needs two heroes from the tower's own origin.", subtitle);
             chapterScroll = GUI.BeginScrollView(
-                new Rect(19, 314, 503, 573), chapterScroll,
+                new Rect(19, 314, 503, 573 + room), chapterScroll,
                 new Rect(0, 0, 474, ChroniclesTowers.TowerOrigins.Length * 160));
             for (int i = 0; i < ChroniclesTowers.TowerOrigins.Length; i++)
             {
@@ -1428,119 +1307,6 @@ namespace MythicChronicles
             return new Vector2(0f, Mathf.Max(0f, chapter * 498f - 40f));
         }
 
-        private void Chapters()
-        {
-            OrnateGuiSkin.TitlePlate(new Rect(30, 177, 480, 54), "WORLDS", 24);
-            for (int realm = 0; realm < WorldsCatalog.Chapters.Length; realm++)
-            {
-                ChapterDefinition world = WorldsCatalog.Chapters[realm];
-                Color priorTint = GUI.backgroundColor;
-                GUI.backgroundColor = ChroniclesBattle.RealmAccent(world.origin);
-                if (GUI.Button(new Rect(23 + realm * 83, 230, 79, 42),
-                    world.origin == Origin.EastAsia ? "East Asia" : world.origin.ToString()))
-                    chapterScroll = new Vector2(0f, realm * 498f);
-                GUI.backgroundColor = priorTint;
-            }
-            for (int i = 0; i < ChroniclesMilestones.All.Length; i++)
-            {
-                CampaignMilestoneReward reward = ChroniclesMilestones.All[i];
-                bool claimed = progress.Data.campaignMilestonesClaimed.Contains(reward.stage);
-                bool unlocked = progress.CanClaimCampaignMilestone(reward.stage);
-                Color previous = GUI.backgroundColor;
-                if (unlocked) GUI.backgroundColor = new Color(.91f, .77f, .45f);
-                GUI.enabled = unlocked;
-                if (GUI.Button(new Rect(23 + i * 166, 275, 158, 57),
-                    "STAGE " + reward.stage + " CHEST\n" +
-                    (claimed ? "CLAIMED" : unlocked ? "CLAIM NOW" : "LOCKED")))
-                    notice = progress.ClaimCampaignMilestone(reward.stage) ?
-                        "Milestone collected: " + reward.Summary : "Claim unavailable.";
-                GUI.enabled = true;
-                GUI.backgroundColor = previous;
-            }
-            chapterScroll = GUI.BeginScrollView(new Rect(20, 348, 505, 538), chapterScroll,
-                new Rect(0, 0, 475, WorldsCatalog.Chapters.Length * 498));
-            for (int c = 0; c < WorldsCatalog.Chapters.Length; c++)
-            {
-                ChapterDefinition chapter = WorldsCatalog.Chapters[c];
-                float y = c * 498;
-                GUI.Box(new Rect(5, y, 465, 482), "");
-                Texture2D chapterArt = ChroniclesStageArt.Background(chapter.origin);
-                if (chapterArt != null)
-                {
-                    GUI.DrawTexture(new Rect(10, y + 6, 455, 118), chapterArt,
-                        ScaleMode.ScaleAndCrop);
-                    Texture2D chapterVignette = OrnateGuiSkin.Vignette();
-                    if (chapterVignette != null)
-                        GUI.DrawTexture(new Rect(10, y + 6, 455, 118), chapterVignette);
-                }
-                Color oldRealmColor = GUI.color;
-                GUI.color = ChroniclesBattle.RealmAccent(chapter.origin);
-                GUI.DrawTexture(new Rect(10, y + 122, 455, 3), Texture2D.whiteTexture);
-                GUI.color = oldRealmColor;
-                GUI.Label(new Rect(15, y + 10, 430, 44), chapter.number + ". " + chapter.title, rowText);
-                GUI.Label(new Rect(20, y + 52, 425, 60), chapter.summary, tiny);
-                float prevNodeX = -1f, prevNodeY = -1f;
-                for (int j = 0; j < 10; j++)
-                {
-                    int id = c * 10 + j + 1;
-                    bool unlocked = id <= progress.Data.lastClearedStage + 1;
-                    bool cleared = id <= progress.Data.lastClearedStage;
-                    int col = j % 5, row = j / 5;
-                    int pathCol = row == 0 ? col : 4 - col; // serpentine path
-                    bool bossNode = j == 9;
-                    float nodeSize = bossNode ? 88f : 74f;
-                    float nx = 28 + pathCol * 86 + (row == 1 ? 20f : 0f);
-                    float ny = y + 138 + row * 118 + (pathCol % 2 == 0 ? 0f : 12f);
-                    if (prevNodeX >= 0f)
-                    {
-                        // gold connector along the path
-                        float cx = Mathf.Min(prevNodeX, nx) + 30f;
-                        float cy = Mathf.Min(prevNodeY, ny) + 34f;
-                        float cw = Mathf.Abs(nx - prevNodeX) + 14f;
-                        float ch = Mathf.Abs(ny - prevNodeY) + 8f;
-                        Color oldGui = GUI.color;
-                        GUI.color = new Color(.78f, .62f, .28f,
-                            id <= progress.Data.lastClearedStage + 1 ? .8f : .25f);
-                        GUI.DrawTexture(new Rect(cx, cy + ch * .5f - 2f, cw, 4f),
-                            Texture2D.whiteTexture);
-                        if (ch > 10f)
-                            GUI.DrawTexture(new Rect(cx + cw * .5f - 2f, cy, 4f, ch),
-                                Texture2D.whiteTexture);
-                        GUI.color = oldGui;
-                    }
-                    prevNodeX = nx; prevNodeY = ny;
-                    if (id == progress.Data.lastClearedStage + 1)
-                    {
-                        // Current stage: pulsing gold halo so the next fight is obvious.
-                        float pulse = .65f + .35f * Mathf.Sin(Time.realtimeSinceStartup * 3.2f);
-                        Color haloOld = GUI.color;
-                        GUI.color = new Color(1f, 1f, 1f, pulse);
-                        GUI.DrawTexture(new Rect(nx - 20f, ny - 20f, nodeSize + 40f, nodeSize + 40f),
-                            OrnateGuiSkin.Glow("stage_halo", new Color(1f, .82f, .35f, .75f)));
-                        GUI.color = haloOld;
-                    }
-                    GUI.enabled = unlocked;
-                    Color prevBg = GUI.backgroundColor;
-                    if (bossNode) GUI.backgroundColor = new Color(.75f, .25f, .2f);
-                    else if (cleared) GUI.backgroundColor = new Color(.45f, .65f, .35f);
-                    if (GUI.Button(new Rect(nx, ny, nodeSize, nodeSize),
-                        (bossNode ? "BOSS\n" : "") + id + (cleared ? "\n\u2605" : "")))
-                    {
-                        stageId = id;
-                        activeTrialMode = TrialMode.Normal;
-                        storyStartedAt = Time.unscaledTime;
-                        page = Page.StageStory;
-                        if (audio != null) audio.SetState(AudioScene.Story, chapter.number);
-                        notice = "";
-                    }
-                    GUI.backgroundColor = prevBg;
-                    GUI.enabled = true;
-                }
-                GUI.Label(new Rect(20, y + 367, 428, 70), "Chapter boss: " + chapter.boss, tiny);
-            }
-            GUI.EndScrollView();
-        }
-
         private void StageStory()
         {
             StageDefinition stage = WorldsCatalog.GetStage(stageId);
@@ -1550,16 +1316,13 @@ namespace MythicChronicles
                 WorldsCatalog.Chapters[stage.chapter - 1].origin);
             if (background != null)
             {
-                GUI.DrawTexture(new Rect(0, 96, 540, 560), background, ScaleMode.ScaleAndCrop);
-                Texture2D vignette = OrnateGuiSkin.Vignette();
-                if (vignette != null)
-                    GUI.DrawTexture(new Rect(0, 96, 540, 560), vignette);
+                GUI.Card(new Rect(-24, 180, 588, 480), 34f, background, GUI.Gold, null, null, null, false, .1f);
             }
-            GUI.Label(new Rect(22, 120, 496, 40),
+            GUI.Label(new Rect(22, 190, 496, 40),
                 activeTrialMode == TrialMode.Dark ? "DARK ENCOUNTER" :
                 activeTrialMode == TrialMode.Elite ? "ELITE ENCOUNTER" :
                 stage.boss ? "BOSS ENCOUNTER" : "STORY ENCOUNTER", heading);
-            GUI.Label(new Rect(25, 158, 490, 52), stage.name, heading);
+            GUI.Label(new Rect(25, 228, 490, 52), stage.name, heading);
 
             GUI.Box(new Rect(20, 560, 500, 208), "", OrnateGuiSkin.RowBox());
             string speaker = moment == null ? "Narrator" : moment.speaker;
@@ -1602,248 +1365,11 @@ namespace MythicChronicles
 
         private static GUIStyle ElementChipStyle(bool off)
         {
-            GUIStyle st = new GUIStyle(OrnateGuiSkin.ButtonStyle(off));
+            GUIStyle st = new GUIStyle(OrnateGuiSkin.ButtonStyle(!off));
             st.wordWrap = false;
             st.fontSize = 11;
             st.clipping = TextClipping.Overflow;
             return st;
-        }
-
-        private void Heroes()
-        {
-            OrnateGuiSkin.TitlePlate(new Rect(60, 174, 420, 48),
-                "HERO COLLECTION", 22);
-            GUI.Label(new Rect(30, 226, 480, 36),
-                progress.Data.heroes.Count + " / " + WorldsCatalog.Heroes.Length +
-                " owned  •  COLLECTION +" +
-                (ChroniclesGrowth.CollectionBonus(progress.Data) * 100f).ToString("0.#") +
-                "% ATK/HP", subtitle);
-            string[] tabs = { "ALL", "R", "SR", "SSR", "UR", "EX" };
-            GUIStyle chipStyleFlat = new GUIStyle(OrnateGuiSkin.ButtonStyle());
-            chipStyleFlat.wordWrap = false; chipStyleFlat.fontSize = 12;
-            for (int i = 0; i < tabs.Length; i++)
-            {
-                float x = 22f + i * 83f;
-                if (i == 5)
-                {
-                    GUI.Box(new Rect(x, 268, 77, 45), "", OrnateGuiSkin.CellBox());
-                    { GUIStyle exTiny = new GUIStyle(tiny); exTiny.wordWrap = false; exTiny.fontSize = 11; exTiny.alignment = TextAnchor.MiddleCenter; GUI.Label(new Rect(x, 270, 77, 39), "EX\nLOCKED", exTiny); }
-                    continue;
-                }
-                if (GUI.Button(new Rect(x, 268, 77, 45), tabs[i],
-                    OrnateGuiSkin.ButtonStyle(galleryTierFilter != i - 1)))
-                {
-                    galleryTierFilter = i - 1;
-                    rosterScroll = Vector2.zero;
-                }
-            }
-
-            string[] elementTabs = { "ALL", "FIRE", "WATER", "NATURE", "WIND", "LIGHT", "DARK" };
-            for (int i = 0; i < elementTabs.Length; i++)
-                if (GUI.Button(new Rect(22f + i * 71f, 319f, 67f, 40f),
-                    elementTabs[i],
-                    ElementChipStyle(galleryElementFilter != i - 1)))
-                {
-                    galleryElementFilter = i - 1;
-                    rosterScroll = Vector2.zero;
-                }
-
-            var visible = new List<HeroDefinition>();
-            foreach (HeroDefinition hero in WorldsCatalog.Heroes)
-                if ((galleryTierFilter < 0 || (int)hero.rarity == galleryTierFilter) &&
-                    (galleryElementFilter < 0 ||
-                     (int)hero.element == galleryElementFilter))
-                    visible.Add(hero);
-            visible.Sort((first, second) =>
-            {
-                int byRarity = second.rarity.CompareTo(first.rarity);
-                return byRarity != 0 ? byRarity :
-                    string.CompareOrdinal(first.name, second.name);
-            });
-
-            int rows = Mathf.CeilToInt(visible.Count / 3f);
-            rosterScroll = GUI.BeginScrollView(
-                new Rect(17, 365, 509, 510), rosterScroll,
-                new Rect(0, 0, 477, Mathf.Max(510, rows * 222 + 12)));
-            for (int i = 0; i < visible.Count; i++)
-            {
-                HeroDefinition hero = visible[i];
-                int column = i % 3, row = i / 3;
-                float x = 4f + column * 157f;
-                float y = 4f + row * 222f;
-                // Generate only thumbnails inside or near the viewport.
-                if (y + 218f < rosterScroll.y - 30f ||
-                    y > rosterScroll.y + 550f) continue;
-                // Rarity aura behind the card, like the reference card
-                // walls: stronger glow for higher tiers.
-                float aura = hero.rarity == Rarity.UR ? .55f :
-                    hero.rarity == Rarity.EX ? .5f :
-                    hero.rarity == Rarity.SSR ? .42f :
-                    hero.rarity == Rarity.SR ? .3f : .22f;
-                Color frameCol = RarityFrameColor(hero.rarity);
-                GUI.DrawTexture(new Rect(x - 14f, y - 14f, 178f, 240f),
-                    OrnateGuiSkin.Glow("card_aura_" + hero.rarity,
-                        new Color(frameCol.r, frameCol.g, frameCol.b, aura)));
-                OrnateGuiSkin.Panel(new Rect(x, y, 150, 212),
-                    "card_" + hero.rarity, frameCol,
-                    new Color(.08f, .06f, .12f, .94f));
-                ChroniclesHeroPortrait.Draw(hero.id,
-                    new Rect(x + 4, y + 4, 142, 164), false);
-                OwnedHero ownedCard = progress.FindOwnedHero(hero.id);
-                if (ownedCard != null)
-                {
-                    GUIStyle lvStyle = new GUIStyle(tiny) {
-                        alignment = TextAnchor.MiddleCenter, fontSize = 11 };
-                    lvStyle.normal.textColor = OrnateGuiSkin.GoldBright;
-                    GUI.DrawTexture(new Rect(x + 98, y + 6, 48, 21),
-                        OrnateGuiSkin.Glow("card_lv_bg",
-                            new Color(0f, 0f, 0f, .8f)));
-                    GUI.Label(new Rect(x + 98, y + 7, 48, 19),
-                        "LV " + ownedCard.level, lvStyle);
-                    for (int s = 0; s < Mathf.Min(ownedCard.stars, 6); s++)
-                        GUI.DrawTexture(new Rect(x + 9 + s * 17, y + 146, 14, 14),
-                            OrnateGuiSkin.Glow("card_star",
-                                new Color(1f, .85f, .4f, .95f)));
-                }
-                Texture2D namePlate = OrnateGuiSkin.Art("bar_plate");
-                Color oldColor = GUI.color;
-                if (namePlate != null)
-                {
-                    GUI.color = new Color(.16f, .14f, .30f, .96f);
-                    GUI.DrawTexture(new Rect(x + 4, y + 156, 142, 53),
-                        namePlate, ScaleMode.StretchToFill);
-                }
-                else
-                {
-                    GUI.color = new Color(.035f, .032f, .074f, .96f);
-                    GUI.DrawTexture(new Rect(x + 4, y + 156, 142, 53),
-                        Texture2D.whiteTexture);
-                }
-                GUI.color = oldColor;
-                GUIStyle cardTiny = new GUIStyle(tiny);
-                cardTiny.wordWrap = false; cardTiny.fontSize = 11;
-                cardTiny.clipping = TextClipping.Clip;
-                // Full hero name, shrunk to fit the plate; rarity moves to the second line.
-                cardTiny.fontSize = Mathf.Clamp(Mathf.FloorToInt(136f / (hero.name.Length * .6f)), 9, 12);
-                GUI.Label(new Rect(x + 7, y + 162, 136, 22), hero.name, cardTiny);
-                cardTiny.fontSize = 10;
-                GUI.Label(new Rect(x + 7, y + 185, 137, 20),
-                    hero.rarity + " " + hero.element.ToString() +
-                    (progress.OwnsHero(hero.id) ? " | OWNED" : " | LOCKED"), cardTiny);
-                if (GUI.Button(new Rect(x, y, 150, 212), "", GUIStyle.none))
-                {
-                    selectedHero = hero.id;
-                    showHeroMotion = true;
-                    notice = "";
-                    page = Page.HeroDetails;
-                }
-            }
-            GUI.EndScrollView();
-            if (visible.Count == 0)
-                GUI.Label(new Rect(40, 535, 456, 80),
-                    "No heroes match the selected filters.", subtitle);
-        }
-
-        private void HeroDetails()
-        {
-            HeroDefinition hero = WorldsCatalog.FindHero(selectedHero);
-            if (hero == null) { page = Page.Heroes; return; }
-            OwnedHero owned = progress.FindOwnedHero(hero.id);
-            HeroKit kit = HeroAbilityCatalog.For(hero.id);
-            URCardIdentity premium = hero.rarity == Rarity.UR ?
-                URCardCatalog.For(hero.id) : null;
-            OrnateGuiSkin.Title(new Rect(28, 232, 485, 52),
-                hero.name.ToUpperInvariant(), 27);
-            GUI.Label(new Rect(26, 292, 487, 39),
-                hero.rarity + " • Lv " + (owned != null ? owned.level : 1) + " • " + hero.element + " • " +
-                hero.origin + " • " + hero.role + " • SPD " + ChroniclesBattle.SpeedOf(hero), subtitle);
-
-            // Both static and animated portraits are available for EVERY hero.
-            GUI.DrawTexture(new Rect(0, 320, 300, 340),
-                OrnateGuiSkin.Glow("detail_glow_" + hero.rarity,
-                    new Color(RarityFrameColor(hero.rarity).r,
-                        RarityFrameColor(hero.rarity).g,
-                        RarityFrameColor(hero.rarity).b, .42f)));
-            ChroniclesHeroPortrait.Draw(hero.id,
-                new Rect(30, 350, 228, 280),
-                showHeroMotion && !progress.Data.reducePortraitMotion);
-            GUI.enabled = !progress.Data.reducePortraitMotion;
-            if (GUI.Button(new Rect(30, 636, 109, 37),
-                showHeroMotion ? "● MOTION" : "MOTION",
-                OrnateGuiSkin.ButtonStyle(!showHeroMotion)))
-                showHeroMotion = true;
-            GUI.enabled = true;
-            if (GUI.Button(new Rect(146, 636, 112, 37),
-                !showHeroMotion ? "● STATIC" : "STATIC",
-                OrnateGuiSkin.ButtonStyle(showHeroMotion)))
-                showHeroMotion = false;
-
-            OrnateGuiSkin.Panel(new Rect(268, 350, 243, 323), "detail_info",
-                RarityFrameColor(hero.rarity), new Color(.08f, .06f, .12f, .94f));
-            if (GUI.Button(new Rect(276, 360, 109, 36), "STORY",
-                OrnateGuiSkin.ButtonStyle()))
-                showHeroSkills = false;
-            if (GUI.Button(new Rect(392, 360, 110, 36), "SKILLS",
-                OrnateGuiSkin.ButtonStyle()))
-                showHeroSkills = true;
-            if (showHeroSkills && kit != null)
-            {
-                var text = new GUIContent("SKILL: " + kit.skillName + "\n" + kit.SkillText +
-                    "\n\nULTIMATE: " + kit.ultimateName + "\n" + kit.UltimateText +
-                    "\n\nPASSIVE: " + kit.passiveName + "\n" + kit.passiveDescription);
-                // Longer kits shrink a little to stay inside the panel.
-                var fitted = new GUIStyle(tiny) { wordWrap = true };
-                if (fitted.fontSize == 0) fitted.fontSize = 13;
-                while (fitted.fontSize > 9 && fitted.CalcHeight(text, 211f) > 262f) fitted.fontSize--;
-                GUI.Label(new Rect(286, 404, 211, 264), text, fitted);
-            }
-            else
-            {
-                PortraitIdentity illustration = HeroPortraitIdentityCatalog.For(hero.id);
-                string text = premium != null ?
-                    premium.title + "\n" + premium.scene +
-                    "\n\nENTRANCE: " + premium.introCue :
-                    hero.story + "\n\nLOOK: " +
-                    (illustration == null ? "" : illustration.visualNote);
-                GUI.Label(new Rect(290, 410, 203, 250), text, tiny);
-            }
-
-            if (owned == null)
-            {
-                GUI.Label(new Rect(30, 680, 478, 61),
-                    hero.rarity == Rarity.UR ?
-                        "UR heroes can be summoned in the Astral Covenant banner." :
-                        "Not owned. Find this hero via summoning.", subtitle);
-            }
-            else
-            {
-                GUI.Label(new Rect(27, 674, 488, 53),
-                    "LV " + owned.level + " • STARS " + owned.stars +
-                    " • GEAR +" + owned.weaponLevel + "/+" + owned.armorLevel +
-                    " • FRAGMENTS " + owned.fragments, subtitle);
-            }
-            GUI.enabled = owned != null;
-            if (GUI.Button(new Rect(31, 735, 478, 49), "UPGRADE HERO",
-                OrnateGuiSkin.ButtonStyle()))
-                notice = progress.UpgradeHero(hero.id) ?
-                    "Hero upgraded and saved." : "Gold or level cap reached.";
-            if (GUI.Button(new Rect(31, 789, 232, 49), "EQUIPMENT",
-                OrnateGuiSkin.ButtonStyle(false)))
-                page = Page.Gear;
-            if (GUI.Button(new Rect(275, 789, 234, 49), "SKILL TRAINING",
-                OrnateGuiSkin.ButtonStyle(false)))
-                page = Page.Training;
-            if (GUI.Button(new Rect(31, 843, 232, 46), "ASCEND",
-                OrnateGuiSkin.ButtonStyle()))
-                notice = progress.AscendHero(hero.id) ?
-                    "Star rank increased!" : "Not enough fragments.";
-            GUI.enabled = true;
-            if (GUI.Button(new Rect(275, 843, 234, 46), "SKINS",
-                OrnateGuiSkin.ButtonStyle(false)))
-                page = Page.Skins;
-            if (GUI.Button(new Rect(31, 897, 478, 39), "BACK TO COLLECTION",
-                OrnateGuiSkin.ButtonStyle(false)))
-                page = Page.Heroes;
         }
 
         private void Skins()
@@ -1883,7 +1409,7 @@ namespace MythicChronicles
                 }
                 GUI.enabled = true;
             }
-            if (GUI.Button(new Rect(40, 817, 460, 58), "BACK TO HERO", bigButton))
+            if (GUI.Button(new Rect(40, 817, 460, 58), "BACK TO HERO", OrnateGuiSkin.ButtonStyle(false)))
                 page = Page.HeroDetails;
         }
 
@@ -1923,7 +1449,7 @@ namespace MythicChronicles
             if (progress.Data.equipment.Count == 0)
                 GUI.Label(new Rect(36, 548, 465, 60),
                     "Win stages to earn equipment, or craft gear from forge materials.", subtitle);
-            gearScroll = GUI.BeginScrollView(new Rect(18, 546, 504, 260), gearScroll,
+            gearScroll = GUI.BeginScrollView(new Rect(18, 546, 504, 260 + room), gearScroll,
                 new Rect(0, 0, 478, Mathf.Max(430, progress.Data.equipment.Count * 111)));
             for (int i = 0; i < progress.Data.equipment.Count; i++)
             {
@@ -1956,11 +1482,11 @@ namespace MythicChronicles
                 GUI.enabled = true;
             }
             GUI.EndScrollView();
-            if (GUI.Button(new Rect(37, 816, 223, 47), "AUTO EQUIP"))
+            if (GUI.Button(new Rect(37, 816 + room, 223, 47), "AUTO EQUIP"))
                 notice = progress.AutoEquip(hero.id) ? "Best available items equipped." : "Auto equip failed.";
-            if (GUI.Button(new Rect(270, 816, 229, 47), "FORGE"))
+            if (GUI.Button(new Rect(270, 816 + room, 229, 47), "FORGE"))
                 { page = Page.Forge; notice = ""; }
-            if (GUI.Button(new Rect(40, 871, 460, 42), "BACK TO HERO"))
+            if (GUI.Button(new Rect(40, 869 + room, 460, 42), "BACK TO HERO", OrnateGuiSkin.ButtonStyle(false)))
                 page = Page.HeroDetails;
         }
 
@@ -1970,7 +1496,7 @@ namespace MythicChronicles
             GUI.Label(new Rect(35, 291, 470, 55),
                 "Dust: " + progress.Data.forgeDust +
                 " • Dismantle unwanted unequipped gear to make new equipment.", subtitle);
-            gearScroll = GUI.BeginScrollView(new Rect(17, 359, 505, 474), gearScroll,
+            gearScroll = GUI.BeginScrollView(new Rect(17, 359, 505, 474 + room), gearScroll,
                 new Rect(0, 0, 479, ChroniclesEquipment.Templates.Length * 77));
             for (int i = 0; i < ChroniclesEquipment.Templates.Length; i++)
             {
@@ -1987,7 +1513,7 @@ namespace MythicChronicles
                 GUI.enabled = true;
             }
             GUI.EndScrollView();
-            if (GUI.Button(new Rect(40, 843, 460, 55), "BACK TO EQUIPMENT", bigButton))
+            if (GUI.Button(new Rect(40, 843 + room, 460, 55), "BACK TO EQUIPMENT", OrnateGuiSkin.ButtonStyle(false)))
                 page = Page.Gear;
         }
 
@@ -2058,7 +1584,7 @@ namespace MythicChronicles
                 notice = progress.UpgradeSignatureWeapon(hero.id) ?
                     "Signature weapon upgraded!" : "Need more gold or fragments.";
             GUI.enabled = true;
-            if (GUI.Button(new Rect(45, 800, 450, 65), "BACK TO TRAINING", bigButton))
+            if (GUI.Button(new Rect(45, 800, 450, 65), "BACK TO TRAINING", OrnateGuiSkin.ButtonStyle(false)))
                 page = Page.Training;
         }
 
@@ -2068,7 +1594,7 @@ namespace MythicChronicles
             GUI.Label(new Rect(35, 305, 471, 59),
                 "Earn an original artifact by defeating each chapter guardian." +
                 "\nRelic dust: " + progress.Data.relicDust, pageDesc);
-            gearScroll = GUI.BeginScrollView(new Rect(18, 376, 502, 448), gearScroll,
+            gearScroll = GUI.BeginScrollView(new Rect(18, 376, 502, 448 + room), gearScroll,
                 new Rect(0, 0, 477, ChroniclesRelics.All.Length * 120));
             for (int i = 0; i < ChroniclesRelics.All.Length; i++)
             {
@@ -2091,7 +1617,7 @@ namespace MythicChronicles
                 GUI.enabled = true;
             }
             GUI.EndScrollView();
-            if (GUI.Button(new Rect(39, 838, 460, 59), "RETURN HOME", bigButton))
+            if (GUI.Button(new Rect(39, 838 + room, 460, 59), "RETURN HOME", OrnateGuiSkin.ButtonStyle(false)))
                 GoHome();
         }
 
@@ -2116,7 +1642,7 @@ namespace MythicChronicles
                     "Clear new story stages for the first time. Every fifth first clear drops a rune.",
                     emptyBody);
             }
-            runeScroll = GUI.BeginScrollView(new Rect(18, 376, 504, 442), runeScroll,
+            runeScroll = GUI.BeginScrollView(new Rect(18, 376, 504, 442 + room), runeScroll,
                 new Rect(0, 0, 478, Mathf.Max(445, progress.Data.runes.Count * 101)));
             for (int i = 0; i < progress.Data.runes.Count; i++)
             {
@@ -2142,7 +1668,7 @@ namespace MythicChronicles
                 GUI.enabled = true;
             }
             GUI.EndScrollView();
-            if (GUI.Button(new Rect(41, 835, 458, 59), "BACK TO TRAINING", bigButton))
+            if (GUI.Button(new Rect(41, 835 + room, 458, 59), "BACK TO TRAINING", OrnateGuiSkin.ButtonStyle(false)))
                 page = Page.Training;
         }
 
@@ -2154,12 +1680,9 @@ namespace MythicChronicles
             string today = DateTime.UtcNow.ToString("yyyyMMdd");
             if (PlayerPrefs.GetString(dayKey, "") == today) { eventSplashDone = true; return; }
             Texture2D art = OrnateGuiSkin.Art("event_launch_gold_rush");
-            GUI.color = new Color(0f, 0f, 0f, .72f);
-            GUI.DrawTexture(new Rect(0, 0, 540, 960), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            GUI.Flood(new Color(0f, 0f, 0f, .72f));
             Rect card = new Rect(50, 170, 440, 560);
-            OrnateGuiSkin.Panel(card, "event_splash_panel", OrnateGuiSkin.GoldBright,
-                new Color(.07f, .05f, .11f, .97f));
+            GUI.Box(card, "");
             if (art != null)
                 GUI.DrawTexture(new Rect(card.x + 12, card.y + 12, card.width - 24, 380), art, ScaleMode.ScaleAndCrop);
             OrnateGuiSkin.TitlePlate(new Rect(card.x + 30, card.y + 330, card.width - 60, 48), "LAUNCH GOLD RUSH", 20);
@@ -2188,175 +1711,6 @@ namespace MythicChronicles
                 case "Support": return "Supp";
                 default: return role.Length > 5 ? role.Substring(0, 5) : role;
             }
-        }
-
-        private void Formation()
-        {
-            OrnateGuiSkin.TitlePlate(new Rect(30, 182, 480, 54), "TEAM FORMATION", 24);
-            GUI.Label(new Rect(30, 242, 480, 62),
-                inArenaTraining ? "ARENA TRAINING - NPC MATCH" +
-                    "\nThe ladder here is local practice, not online PvP." :
-                inLabyrinth ? "WEEKLY LABYRINTH - ROOM " +
-                    progress.LabyrinthState().nextRoom +
-                    "\nChoose six heroes and carry your blessings into battle." :
-                inTower ? "TOWER: " + ChroniclesTowers.DisplayName(selectedTowerOrigin) +
-                    "\nPick 6 heroes, including at least 2 from this mythology." :
-                    "Pick six heroes. The first three hold the front row.", pageDesc);
-            // Selected team as six big cards - the way the genre presents a squad.
-            for (int slot = 0; slot < PlayerProgressService.TeamSize; slot++)
-            {
-                float sx = 26f + slot * 81f;
-                Rect slotRect = new Rect(sx, 282f, 76f, 176f);
-                if (slot < progress.Data.selectedTeam.Count)
-                {
-                    string pickedId = progress.Data.selectedTeam[slot];
-                    HeroDefinition pickedHero = WorldsCatalog.FindHero(pickedId);
-                    OwnedHero pickedOwned = progress.FindOwnedHero(pickedId);
-                    if (pickedHero != null)
-                    {
-                        OrnateGuiSkin.Panel(slotRect, "card_" + pickedHero.rarity,
-                            RarityFrameColor(pickedHero.rarity),
-                            new Color(.08f, .06f, .12f, .94f));
-                        ChroniclesHeroPortrait.Draw(pickedHero.id,
-                            new Rect(slotRect.x + 4, slotRect.y + 4, 68, 118), false);
-                        OrnateGuiSkin.PulseGlow(slotRect,
-                            new Color(1f, .82f, .42f, .18f), 1.6f + slot * .1f);
-                        GUIStyle slotTxt = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, fontSize = 12, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
-                        GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 124, 72, 16),
-                            slot < 3 ? "FRONT" : "BACK", slotTxt);
-                        GUI.Label(new Rect(slotRect.x + 2, slotRect.y + 140, 72, 16),
-                            "Lv " + (pickedOwned != null ? pickedOwned.level : 1) +
-                            " " + ShortRole(pickedHero.role.ToString()), slotTxt);
-                        if (GUI.Button(slotRect, "", GUIStyle.none))
-                        {
-                            List<string> temp = new List<string>(progress.Data.selectedTeam);
-                            temp.Remove(pickedId);
-                            progress.Data.selectedTeam = temp;
-                            notice = temp.Count + "/6 heroes selected. Complete your team to save.";
-                        }
-                        continue;
-                    }
-                }
-                // Empty slot: quiet framed dash with a plus.
-                OrnateGuiSkin.Panel(slotRect, "card_empty",
-                    new Color(.45f, .42f, .55f), new Color(.05f, .045f, .09f, .9f));
-                GUIStyle plus = new GUIStyle(heading) {
-                    alignment = TextAnchor.MiddleCenter, fontSize = 34 };
-                plus.normal.textColor = new Color(.6f, .56f, .7f, .8f);
-                GUI.Label(slotRect, "+", plus);
-            }
-            // Synergy chips under the squad: one per mythology on the team with
-            // its live attack chipBonus (same thresholds TeamSynergy applies in battle).
-            {
-                var originCount = new Dictionary<Origin, int>();
-                int teamN = progress.Data.selectedTeam.Count;
-                for (int i = 0; i < teamN; i++)
-                {
-                    HeroDefinition th = WorldsCatalog.FindHero(progress.Data.selectedTeam[i]);
-                    if (th == null) continue;
-                    int cc; originCount.TryGetValue(th.origin, out cc);
-                    originCount[th.origin] = cc + 1;
-                }
-                float chipX = 26f;
-                GUIStyle chip = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter, fontSize = 11, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
-                foreach (var pair in originCount)
-                {
-                    int n = pair.Value;
-                    string chipBonus = n >= teamN && teamN >= 5 ? "+25%" : n >= 5 ? "+20%" :
-                        n >= 4 ? "+15%" : n >= 3 ? "+10%" : n >= 2 ? "+6%" : "";
-                    Color chipCol = chipBonus == "" ? new Color(.5f, .46f, .6f) : OrnateGuiSkin.GoldBright;
-                    Texture2D chipBg = OrnateGuiSkin.Frame("synergy_chip_" + (chipBonus == ""), chipCol,
-                        new Color(.07f, .055f, .11f, .95f), 32, 3);
-                    Rect cr = new Rect(chipX, 461f, 118f, 24f);
-                    GUI.DrawTexture(cr, chipBg);
-                    chip.normal.textColor = chipCol;
-                    GUI.Label(cr, pair.Key.ToString().ToUpperInvariant() + " x" + n +
-                        (chipBonus == "" ? "" : " " + chipBonus), chip);
-                    chipX += 122f;
-                    if (chipX > 420f) break;
-                }
-            }
-            int rosterRows = Mathf.CeilToInt(progress.Data.heroes.Count / 3f);
-            formationScroll = GUI.BeginScrollView(new Rect(20, 490, 500, 252), formationScroll,
-                new Rect(0, 0, 473, rosterRows * 178 + 8));
-            for (int i = 0; i < progress.Data.heroes.Count; i++)
-            {
-                OwnedHero owned = progress.Data.heroes[i];
-                HeroDefinition hero = WorldsCatalog.FindHero(owned.id);
-                if (hero == null) continue;
-                int picked = progress.Data.selectedTeam.IndexOf(owned.id);
-                int col = i % 3, row = i / 3;
-                float x = 4f + col * 158f, y = 4f + row * 178f;
-                if (y + 174f < formationScroll.y - 30f ||
-                    y > formationScroll.y + 310f) continue;
-                OrnateGuiSkin.Panel(new Rect(x, y, 150, 170),
-                    "card_" + hero.rarity, RarityFrameColor(hero.rarity),
-                    new Color(.08f, .06f, .12f, .94f));
-                ChroniclesHeroPortrait.Draw(hero.id, new Rect(x + 4, y + 4, 142, 116), false);
-                GUIStyle cardTxt = new GUIStyle(tiny) { fontSize = 12, wordWrap = false,
-                    clipping = TextClipping.Overflow, alignment = TextAnchor.MiddleLeft };
-                GUI.Label(new Rect(x + 7, y + 122, 136, 22),
-                    hero.name + "  " + hero.rarity, cardTxt);
-                GUI.Label(new Rect(x + 7, y + 144, 136, 22),
-                    "Lv " + owned.level + " " + hero.role, cardTxt);
-                if (picked >= 0)
-                {
-                    OrnateGuiSkin.PulseGlow(new Rect(x, y, 150, 170),
-                        new Color(1f, .82f, .42f, .25f), 1.7f);
-                    GUIStyle slotBadge = new GUIStyle(tiny) {
-                        alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold,
-                        fontSize = 11, wordWrap = false, clipping = TextClipping.Overflow };
-                    slotBadge.normal.textColor = new Color(1f, .9f, .6f);
-                    GUI.color = new Color(0f, 0f, 0f, .6f);
-                    GUI.DrawTexture(new Rect(x + 4, y + 4, 60, 22), Texture2D.whiteTexture);
-                    GUI.color = Color.white;
-                    GUI.Label(new Rect(x + 4, y + 4, 60, 22), "SLOT " + (picked + 1), slotBadge);
-                }
-                if (GUI.Button(new Rect(x, y, 150, 170), "", GUIStyle.none))
-                {
-                    List<string> temp = new List<string>(progress.Data.selectedTeam);
-                    if (picked >= 0) temp.Remove(owned.id);
-                    else if (temp.Count < PlayerProgressService.TeamSize) temp.Add(owned.id);
-                    if (temp.Count == PlayerProgressService.TeamSize)
-                        notice = progress.SetTeam(temp) ? "Team saved." : "Could not save team.";
-                    else
-                    {
-                        // Temporarily allow incomplete in the formation editor.
-                        progress.Data.selectedTeam = temp;
-                        notice = temp.Count + "/6 heroes selected. Complete your team to save.";
-                    }
-                }
-            }
-            GUI.EndScrollView();
-            GUI.Box(new Rect(26, 748, 488, 62), "", OrnateGuiSkin.RowBox());
-            var synergyHeroes = new List<HeroDefinition>();
-            foreach (string id in progress.Data.selectedTeam)
-            {
-                HeroDefinition hero = WorldsCatalog.FindHero(id);
-                if (hero != null) synergyHeroes.Add(hero);
-            }
-            TeamSynergyBonus bonus = TeamSynergy.Calculate(synergyHeroes);
-            ElementalTeamBonus elemental = HeroElements.Calculate(synergyHeroes);
-            GUIStyle synText = new GUIStyle(subtitle) { fontSize = 12, wordWrap = true,
-                clipping = TextClipping.Overflow };
-            GUI.Label(new Rect(34, 752, 472, 56),
-                "Selected " + progress.Data.selectedTeam.Count + "/6  |  " +
-                elemental.description + "\nOrigin: " + bonus.description +
-                "  •  Element ATK/HP +" +
-                Mathf.RoundToInt((elemental.attackMultiplier - 1f) * 100f) +
-                "%  •  START ENERGY +" + elemental.startingEnergy, synText);
-            GUI.enabled = progress.Data.selectedTeam.Count == PlayerProgressService.TeamSize;
-            if (GUI.Button(new Rect(30, 818, 300, 64),
-                inTower ? "START " + selectedTowerOrigin.ToString().ToUpperInvariant() +
-                    " TOWER FLOOR " + selectedTowerFloor :
-                "START " + (activeTrialMode == TrialMode.Normal ?
-                    "" : activeTrialMode.ToString().ToUpperInvariant() + " ") +
-                "STAGE " + stageId, bigButton))
-                BeginBattle();
-            GUI.enabled = progress.Data.selectedTeam.Count >= 5 && page == Page.Formation;
-            if (GUI.Button(new Rect(338, 818, 172, 64), "PRACTICE\nNo rewards", OrnateGuiSkin.ButtonStyle(false)))
-                BeginLivePractice();
-            GUI.enabled = true;
         }
 
         // Practice never enters the campaign/raid transaction or its reward callback.
@@ -2415,250 +1769,6 @@ namespace MythicChronicles
             }
         }
 
-        private void Summon()
-        {
-            bool astral = activeSummonBanner == SummonBannerType.AstralCovenant;
-            GUIStyle goldCenter = new GUIStyle(tiny) {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 15 };
-            goldCenter.normal.textColor = OrnateGuiSkin.GoldBright;
-            GUIStyle plainCenter = new GUIStyle(tiny) {
-                alignment = TextAnchor.MiddleCenter };
-
-            // The temple altar scene is drawn as the page background (OnGUI);
-            // keep only a soft bottom shade so text stays readable over it.
-            if (lastSummonBatch.Count == 0)
-                GUI.DrawTexture(new Rect(20, 520, 500, 190),
-                    OrnateGuiSkin.Backdrop("summon_shade",
-                        new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, .85f)));
-
-            OrnateGuiSkin.TitlePlate(new Rect(30, 226, 480, 48),
-                ChroniclesSummonRules.DisplayName(activeSummonBanner)
-                    .ToUpperInvariant(), 24);
-
-            if (GUI.Button(new Rect(58, 276, 200, 44), "STANDARD",
-                OrnateGuiSkin.ButtonStyle()))
-                SelectBanner(SummonBannerType.Standard);
-            if (GUI.Button(new Rect(282, 276, 200, 44), "LIGHT / DARK UR",
-                OrnateGuiSkin.ButtonStyle()))
-                SelectBanner(SummonBannerType.AstralCovenant);
-
-            // Astral wishlist: tap to cycle the featured UR, hold-none via NONE.
-            if (astral && lastSummonBatch.Count == 0)
-            {
-                string wish = progress.Data.wishlistHeroId;
-                if (GUI.Button(new Rect(58, 330, 312, 40),
-                    ChroniclesSummonRules.WishlistLabel(wish),
-                    OrnateGuiSkin.ButtonStyle()))
-                {
-                    progress.Data.wishlistHeroId =
-                        ChroniclesSummonRules.NextWishlistPick(wish);
-                    progress.Save();
-                }
-                GUI.enabled = !string.IsNullOrEmpty(wish);
-                if (GUI.Button(new Rect(382, 330, 100, 40), "CLEAR",
-                    OrnateGuiSkin.ButtonStyle(false)))
-                {
-                    progress.Data.wishlistHeroId = "";
-                    progress.Save();
-                }
-                GUI.enabled = true;
-            }
-            {
-                Color keepC = GUI.color;
-                GUI.DrawTexture(new Rect(20, 650, 500, 50),
-                    OrnateGuiSkin.Glow("rates_shade", new Color(0f, 0f, 0f, .7f)));
-                GUI.DrawTexture(new Rect(46, 696, 448, 50),
-                    OrnateGuiSkin.Glow("rates_shade", new Color(0f, 0f, 0f, .7f)));
-                GUI.color = keepC;
-            }
-            GUI.Label(new Rect(40, 662, 460, 26),
-                ChroniclesSummonRules.Rates(activeSummonBanner), plainCenter);
-            if (astral)
-                GUI.Label(new Rect(40, 688, 460, 22),
-                    string.IsNullOrEmpty(progress.Data.wishlistHeroId) ?
-                        "SET A WISHLIST PICK FOR 50% FEATURED RATE-UP" :
-                        "WISHLIST ACTIVE  -  HALF OF ALL UR HITS",
-                    plainCenter);
-
-            if (lastSummonBatch.Count == 0)
-            {
-                // Featured splash: the wishlist pick (or a cycled UR) shown big
-                // with a rate-up plate and arrows, like a banner screen.
-                var featured = new List<HeroDefinition>();
-                for (int i = 0; i < WorldsCatalog.Heroes.Length; i++)
-                    if (WorldsCatalog.Heroes[i].rarity == Rarity.UR)
-                        featured.Add(WorldsCatalog.Heroes[i]);
-                if (featured.Count > 0)
-                {
-                    HeroDefinition feat = featured[((summonFeatureIdx % featured.Count) + featured.Count) % featured.Count];
-                    if (astral && !string.IsNullOrEmpty(progress.Data.wishlistHeroId))
-                    {
-                        HeroDefinition wished = WorldsCatalog.FindHero(progress.Data.wishlistHeroId);
-                        if (wished != null) feat = wished;
-                    }
-                    Color fcol = RarityFrameColor(feat.rarity);
-                    GUI.DrawTexture(new Rect(70, 360, 400, 290),
-                        OrnateGuiSkin.Glow("feat_glow_" + feat.rarity,
-                            new Color(fcol.r, fcol.g, fcol.b, .45f)));
-                    ChroniclesHeroPortrait.Draw(feat.id, new Rect(145, 374, 250, 234),
-                        !progress.Data.reducePortraitMotion);
-                    OrnateGuiSkin.TitlePlate(new Rect(110, 612, 320, 36),
-                        "RATE UP  -  " + feat.name.ToUpperInvariant(), 15);
-                    if (GUI.Button(new Rect(30, 470, 54, 60), "<", OrnateGuiSkin.ButtonStyle(false)))
-                        summonFeatureIdx--;
-                    if (GUI.Button(new Rect(456, 470, 54, 60), ">", OrnateGuiSkin.ButtonStyle(false)))
-                        summonFeatureIdx++;
-                }
-            }
-            if (lastSummonBatch.Count == 1)
-            {
-                string id = lastSummonBatch[0];
-                HeroDefinition hero = WorldsCatalog.FindHero(id);
-                if (hero != null)
-                {
-                    float rt = progress.Data.reducePortraitMotion ? 99f :
-                        Time.realtimeSinceStartup - summonRevealStart;
-                    float pop = EaseOutBack(Mathf.Clamp01(rt / .45f));
-                    float fade = Mathf.Clamp01(rt / .3f);
-                    Color rarityCol = RarityFrameColor(hero.rarity);
-                    if (rt < .8f)
-                    {
-                        float flash = 1f - Mathf.Clamp01(rt / .8f);
-                        Color preFlash = GUI.color;
-                        GUI.color = new Color(1f, 1f, 1f, flash);
-                        GUI.DrawTexture(new Rect(40, 240, 460, 460),
-                            OrnateGuiSkin.Glow("summon_flash_" + hero.rarity,
-                                new Color(rarityCol.r, rarityCol.g, rarityCol.b, .55f)));
-                        GUI.color = preFlash;
-                    }
-                    Color saved = GUI.color;
-                    GUI.color = new Color(1f, 1f, 1f, fade);
-                    GUI.DrawTexture(ScaledAroundCenter(new Rect(120, 310, 300, 330), pop),
-                        OrnateGuiSkin.Glow("summon_result_glow",
-                            new Color(.95f, .8f, .4f, .5f)));
-                    OrnateGuiSkin.Panel(ScaledAroundCenter(new Rect(150, 320, 240, 300), pop),
-                        "summon_result", OrnateGuiSkin.GoldBright,
-                        new Color(.08f, .06f, .12f, .95f));
-                    ChroniclesHeroPortrait.Draw(id,
-                        ScaledAroundCenter(new Rect(162, 332, 216, 246), pop),
-                        !progress.Data.reducePortraitMotion);
-                    OrnateGuiSkin.Title(new Rect(30, 574, 480, 36),
-                        hero.name.ToUpperInvariant(), 24);
-                    GUI.Label(new Rect(30, 608, 480, 28),
-                        hero.rarity + "  -  " + hero.element, goldCenter);
-                    GUI.color = saved;
-                }
-            }
-            else if (lastSummonBatch.Count > 1)
-            {
-                OrnateGuiSkin.Panel(new Rect(30, 320, 480, 330),
-                    "summon_batch", OrnateGuiSkin.Gold,
-                    new Color(.08f, .06f, .12f, .95f));
-                for (int i = 0; i < lastSummonBatch.Count; i++)
-                {
-                    HeroDefinition hero = WorldsCatalog.FindHero(lastSummonBatch[i]);
-                    if (hero == null) continue;
-                    int column = i % 5, row = i / 5;
-                    float x = 45 + column * 92, y = 334 + row * 156;
-                    float rt = progress.Data.reducePortraitMotion ? 99f :
-                        Time.realtimeSinceStartup - summonRevealStart - i * .16f;
-                    if (rt <= 0f) continue;
-                    float pop = EaseOutBack(Mathf.Clamp01(rt / .35f));
-                    float fade = Mathf.Clamp01(rt / .25f);
-                    if (rt < .6f)
-                    {
-                        float flash = 1f - Mathf.Clamp01(rt / .6f);
-                        Color fc = RarityFrameColor(hero.rarity);
-                        Color pre = GUI.color;
-                        GUI.color = new Color(1f, 1f, 1f, flash);
-                        GUI.DrawTexture(new Rect(x - 26, y - 26, 135, 150),
-                            OrnateGuiSkin.Glow("batch_flash_" + hero.rarity,
-                                new Color(fc.r, fc.g, fc.b, .6f)));
-                        GUI.color = pre;
-                    }
-                    Color saved = GUI.color;
-                    GUI.color = new Color(1f, 1f, 1f, fade);
-                    Color fc2 = RarityFrameColor(hero.rarity);
-                    GUI.DrawTexture(ScaledAroundCenter(
-                        new Rect(x - 8, y - 8, 99, 114), pop),
-                        OrnateGuiSkin.Glow("batch_aura_" + hero.rarity,
-                            new Color(fc2.r, fc2.g, fc2.b, .38f)));
-                    ChroniclesHeroPortrait.Draw(hero.id,
-                        ScaledAroundCenter(new Rect(x, y, 83, 98), pop), false);
-                    GUI.Label(new Rect(x - 4, y + 100, 91, 48),
-                        hero.name + "\n" + hero.rarity, plainCenter);
-                    GUI.color = saved;
-                }
-            }
-
-            GUI.DrawTexture(new Rect(120, 700, 300, 40),
-                OrnateGuiSkin.Glow("pity_shade", new Color(0f, 0f, 0f, .5f)));
-            GUI.Label(new Rect(66, 708, 408, 26),
-                astral ?
-                    "UR PITY " + progress.Data.astralPity + "/" +
-                        ChroniclesSummonRules.AstralUrPity +
-                        "  -  ASTRAL SEALS " + progress.Data.astralSeals :
-                    "SSR PITY " + progress.Data.standardPity + "/" +
-                        ChroniclesSummonRules.StandardSsrPity +
-                        "  -  TICKETS " + progress.Data.summonTickets,
-                goldCenter);
-
-            OrnateGuiSkin.Embers(new Rect(30, 300, 480, 380), 14, .05f,
-                new Color(1f, .8f, .45f, .9f));
-            int cost = ChroniclesSummonRules.GemCost(activeSummonBanner);
-            string type = astral ? "SEAL" : "TICKET";
-            bool canOne = astral ? progress.Data.astralSeals >= 1 ||
-                progress.Data.gems >= cost :
-                progress.Data.summonTickets >= 1 || progress.Data.gems >= cost;
-            bool canTen = astral ? progress.Data.astralSeals >= 10 ||
-                progress.Data.gems >= cost * 10 :
-                progress.Data.summonTickets >= 10 || progress.Data.gems >= cost * 10;
-            if (canOne)
-                OrnateGuiSkin.PulseGlow(new Rect(20, 742, 258, 90),
-                    new Color(1f, .8f, .4f, .8f));
-            if (canTen)
-                OrnateGuiSkin.PulseGlow(new Rect(262, 742, 258, 90),
-                    new Color(1f, .8f, .4f, .8f));
-            GUIStyle summonBtn = new GUIStyle(OrnateGuiSkin.ButtonStyle()) {
-                fontSize = 13, padding = new RectOffset(16, 16, 4, 4) };
-            if (GUI.Button(new Rect(34, 756, 230, 62),
-                "SUMMON x1\n1 " + type + " / " + cost + " GEMS", summonBtn))
-                DoSummon(1);
-            if (GUI.Button(new Rect(276, 756, 230, 62),
-                "SUMMON x10\n10 " + type + " / " + (cost * 10) + " GEMS", summonBtn))
-                DoSummon(10);
-
-            OrnateGuiSkin.Panel(new Rect(30, 832, 480, 92),
-                "summon_history", OrnateGuiSkin.Gold,
-                new Color(.09f, .07f, .12f, .94f));
-            GUI.Label(new Rect(40, 838, 460, 24), "RECENT SUMMON HISTORY",
-                goldCenter);
-            int first = Math.Max(0, progress.Data.summonHistory.Count - 3);
-            for (int i = first; i < progress.Data.summonHistory.Count; i++)
-            {
-                SummonHistoryRecord record = progress.Data.summonHistory[i];
-                HeroDefinition hero = WorldsCatalog.FindHero(record.heroId);
-                if (hero == null) continue;
-                int index = i - first;
-                GUI.Label(new Rect(72, 862 + index * 20, 420, 22),
-                    hero.name + "  -  " + hero.rarity + "  -  " +
-                    record.banner + (record.guaranteed ? "  [PITY]" : ""), tiny);
-            }
-        }
-
-        // Deterministic daily showcase hero for the banner art. The Astral
-        // Covenant pool is UR-only; the Standard pool shows SSR heroes.
-        private static string FeaturedBannerHero(bool astral)
-        {
-            var pool = new List<string>();
-            foreach (HeroDefinition hero in WorldsCatalog.Heroes)
-                if (astral ? hero.rarity == Rarity.UR : hero.rarity == Rarity.SSR)
-                    pool.Add(hero.id);
-            if (pool.Count == 0) return "ra";
-            return pool[DateTime.UtcNow.DayOfYear % pool.Count];
-        }
-
         private void SelectBanner(SummonBannerType banner)
         {
             activeSummonBanner = banner;
@@ -2692,32 +1802,34 @@ namespace MythicChronicles
             if (GUI.Button(new Rect(360, 306, 160, 40), "ACHIEVEMENTS"))
                 page = Page.Achievements;
             QuestInfo[] quests = weekly ? PlayerProgressService.WeeklyQuests : PlayerProgressService.DailyQuests;
+            chapterScroll = GUI.BeginScrollView(new Rect(20, 360, 503, 522 + room), chapterScroll, new Rect(0, 0, 473, quests.Length * 99));
             for (int i = 0; i < quests.Length; i++)
             {
                 QuestInfo quest = quests[i];
                 int amount = weekly ? progress.WeeklyQuestProgress(quest.id) : progress.QuestProgress(quest.id);
                 bool claimed = weekly ? progress.Data.claimedWeeklyQuests.Contains(quest.id)
                     : progress.Data.claimedDailyQuests.Contains(quest.id);
-                float y = 361 + i * 99;
-                GUI.Box(new Rect(21, y, 500, 87), "", OrnateGuiSkin.RowBox());
-                GUI.Label(new Rect(55, y + 12, 262, 66),
+                float y = i * 99;
+                GUI.Box(new Rect(4, y, 469, 87), "", OrnateGuiSkin.RowBox());
+                GUI.Label(new Rect(28, y + 12, 262, 66),
                     quest.title + "\n" + Math.Min(quest.target, amount) + "/" + quest.target +
                     "  •  " + quest.goldReward + " gold / " + quest.gemReward + " gems", tiny);
                 {
                     float qf = quest.target > 0 ? Mathf.Clamp01(amount / (float)quest.target) : 1f;
                     Color qOld = GUI.color;
                     GUI.color = new Color(.05f, .04f, .08f, .85f);
-                    GUI.DrawTexture(new Rect(55, y + 74, 262, 8), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(28, y + 74, 262, 8), Texture2D.whiteTexture);
                     GUI.color = qf >= 1f ? new Color(.95f, .78f, .3f, 1f) : new Color(.45f, .75f, .4f, 1f);
-                    GUI.DrawTexture(new Rect(56, y + 75, 260f * qf, 6), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(29, y + 75, 260f * qf, 6), Texture2D.whiteTexture);
                     GUI.color = qOld;
                 }
                 GUI.enabled = !claimed && amount >= quest.target;
-                if (GUI.Button(new Rect(340, y + 17, 157, 54), claimed ? "CLAIMED" : "CLAIM"))
+                if (GUI.Button(new Rect(306, y + 17, 150, 54), claimed ? "CLAIMED" : "CLAIM"))
                     notice = (weekly ? progress.ClaimWeeklyQuest(quest.id) : progress.ClaimDailyQuest(quest.id))
                         ? "Mission reward claimed!" : "Mission not ready.";
                 GUI.enabled = true;
             }
+            GUI.EndScrollView();
         }
 
                 private void Achievements()
@@ -2728,7 +1840,7 @@ namespace MythicChronicles
             if (GUI.Button(new Rect(360, 306, 160, 40), "ACHIEVEMENTS"))
                 page = Page.Achievements;
             chapterScroll = GUI.BeginScrollView(
-                new Rect(20, 360, 503, 522), chapterScroll,
+                new Rect(20, 360, 503, 522 + room), chapterScroll,
                 new Rect(0, 0, 473, ChroniclesAchievements.All.Length * 101));
             for (int i = 0; i < ChroniclesAchievements.All.Length; i++)
             {
@@ -2797,7 +1909,7 @@ namespace MythicChronicles
             Texture2D art = OrnateGuiSkin.Art(icon);
             if (art != null)
                 GUI.DrawTexture(new Rect(x, y, 40, 40), art, ScaleMode.ScaleToFit, true);
-            GUI.Label(new Rect(x + 46, y + 5, 110, 30), amount.ToString(), style);
+            GUI.Label(new Rect(x + 45, y + 5, 86, 30), amount.ToString("N0"), style);
         }
 
         private static float EaseOutBack(float t)
@@ -2929,14 +2041,8 @@ namespace MythicChronicles
             cardTitle.normal.textColor = OrnateGuiSkin.GoldBright;
             GUI.Label(new Rect(r.x + 20, r.y + 11, r.width - 160, 32), title, cardTitle);
             // status chip on ornate bar art, not a plain code plate
-            Texture2D chipArt = OrnateGuiSkin.Art("bar_plate");
             Rect chip = new Rect(r.x + r.width - 118, r.y + 12, 100, 28);
-            if (chipArt != null)
-            {
-                GUI.color = Color.white;
-                GUI.DrawTexture(chip, chipArt, ScaleMode.StretchToFill);
-                GUI.color = Color.white;
-            }
+            GUI.Box(chip, "", OrnateGuiSkin.CellBox());
             GUIStyle status = new GUIStyle(tiny) {
                 fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             status.normal.textColor = active ? new Color(.72f, 1f, .72f) :
@@ -3022,7 +2128,7 @@ namespace MythicChronicles
             if (GUI.Button(new Rect(66, 762, 408, 30), "CHECK PUBLIC GAME API"))
                 catalogClient.CheckReadOnlyCatalog(publicCatalogServerUrl);
             GUI.enabled = true;
-            if (GUI.Button(new Rect(40, 845, 460, 54), "RETURN HOME", bigButton))
+            if (GUI.Button(new Rect(40, 845, 460, 54), "RETURN HOME", OrnateGuiSkin.ButtonStyle(false)))
                 GoHome();
         }
 
@@ -3278,63 +2384,8 @@ namespace MythicChronicles
         private readonly System.Collections.Generic.List<ChroniclesBattle.DamageEntry>
             damageMeterScratch = new System.Collections.Generic.List<ChroniclesBattle.DamageEntry>();
 
-        private void BattleHud(float scale)
-        {
-            if (battle == null) return;
-            if (battle.LiveArena)
-            {
-                if (battle.DrawArenaControls()) EndLivePractice("Practice ended");
-                return;
-            }
-            if (battle.PanelLayout)
-            {
-                if (battle.DrawComicControls())
-                {
-                    CleanupBattle();
-                    page = Page.Formation;
-                }
-                return;
-            }
-            battle.DrawWorldLabels(scale);
-            OrnateGuiSkin.Bar(new Rect(12, 22, 516, 106));
-            GUI.Label(new Rect(20, 29, 500, 45),
-                inArenaTraining ? "ARENA TRAINING • NPC OPPONENT" :
-                inLabyrinth ? "WEEKLY LABYRINTH • ROOM " +
-                    progress.LabyrinthState().nextRoom :
-                inRaid ? "DAILY WORLD BOSS" :
-                inGuildBoss ? "GUILD BOSS • DAILY ASSAULT" :
-                inTournament ? "TOURNAMENT • " +
-                    ChroniclesTournament.RoundNames[Mathf.Min(
-                        progress.Data.tournamentRoundsWon,
-                        ChroniclesTournament.Rounds - 1)] :
-                inEventAdventure ? "EVENT ADVENTURE • STAGE " + selectedAdventureStage :
-                inElementalGate ? ChroniclesElementalGates.GateName(selectedGateElement).ToUpperInvariant() +
-                    " • LEVEL " + progress.GateState(selectedGateElement).unlockedLevel :
-                inTower ? ChroniclesTowers.DisplayName(selectedTowerOrigin) +
-                    " • FLOOR " + selectedTowerFloor :
-                activeTrialMode.ToString().ToUpperInvariant() + " • " +
-                WorldsCatalog.GetStage(stageId).name, subtitle);
-            GUI.Label(new Rect(29, 73, 460, 36),
-                "ROUND " + battle.RoundNumber + " / " + ChroniclesTurnSetups.MaxRounds +
-                (inRaid ? "   •   BOSS DAMAGE " + battle.RaidDamageScore : ""),
-                subtitle);
-            if (GUI.Button(new Rect(20, 837, 153, 65), battle.Paused ? "RESUME" : "PAUSE",
-                OrnateGuiSkin.ButtonStyle(false)))
-                battle.Paused = !battle.Paused;
-            if (GUI.Button(new Rect(184, 837, 159, 65), "SPEED x" + battle.Speed,
-                OrnateGuiSkin.ButtonStyle(false)))
-                battle.Speed = battle.Speed >= 2f ? 1f : 2f;
-            if (GUI.Button(new Rect(354, 837, 160, 65), "RETREAT",
-                OrnateGuiSkin.ButtonStyle(false)))
-            {
-                CleanupBattle();
-                page = Page.Formation;
-            }
-        }
-
         private void Results()
         {
-            GUI.DrawTexture(new Rect(0, 0, 540, 960), panelTex);
             OrnateGuiSkin.ScreenBackground("bg_menu");
             if (inArenaTraining)
             {
@@ -3420,24 +2471,7 @@ namespace MythicChronicles
                     // not a flat plate.
                     Vector2 emblemCenter = new Vector2(er.x + er.width / 2f,
                         er.y + er.height / 2f);
-                    Matrix4x4 raysKeep = GUI.matrix;
-                    Color raysColor = GUI.color;
-                    for (int ray = 0; ray < 12; ray++)
-                    {
-                        GUI.matrix = raysKeep;
-                        GUIUtility.RotateAroundPivot(ray * 30f + Time.time * 8f,
-                            emblemCenter);
-                        GUI.color = new Color(1f, .82f, .38f, .07f);
-                        GUI.DrawTexture(new Rect(emblemCenter.x - 14f,
-                            emblemCenter.y - 250f, 28f, 250f),
-                            Texture2D.whiteTexture);
-                        GUI.color = new Color(1f, .9f, .55f, .10f);
-                        GUI.DrawTexture(new Rect(emblemCenter.x - 5f,
-                            emblemCenter.y - 250f, 10f, 250f),
-                            Texture2D.whiteTexture);
-                    }
-                    GUI.matrix = raysKeep;
-                    GUI.color = raysColor;
+                    Rays(emblemCenter, 300f, new Color(1f, .78f, .3f), .3f);
                 }
                 else
                 {
@@ -3570,7 +2604,7 @@ namespace MythicChronicles
                 }
                 CleanupBattle();
             }
-            if (GUI.Button(new Rect(42, 781, 456, 65), "RETURN HOME", bigButton)) GoHome();
+            if (GUI.Button(new Rect(42, 781, 456, 65), "RETURN HOME", OrnateGuiSkin.ButtonStyle(false))) GoHome();
         }
 
 
@@ -3598,14 +2632,12 @@ namespace MythicChronicles
             int maxDmg = 1;
             foreach (var entry in damageMeterScratch)
                 if (entry.amount > maxDmg) maxDmg = entry.amount;
-            Texture2D vsFrame = OrnateGuiSkin.Art("panel_frame");
-            if (vsFrame != null) GUI.DrawTexture(area, vsFrame);
-            else GUI.Box(area, "");
+            GUI.Box(area, "");
             GUIStyle vsStyle = new GUIStyle(heading) {
-                alignment = TextAnchor.MiddleCenter, fontSize = 34,
+                alignment = TextAnchor.MiddleCenter, fontSize = 24,
                 fontStyle = FontStyle.BoldAndItalic };
             vsStyle.normal.textColor = new Color(1f, .85f, .4f);
-            GUI.Label(new Rect(area.x + area.width / 2f - 30f, area.y + 68f, 60f, 60f),
+            GUI.Label(new Rect(area.x + area.width / 2f - 36f, area.y + 68f, 46f, 60f),
                 "VS", vsStyle);
             GUIStyle amtStyle = new GUIStyle(tiny) {
                 alignment = TextAnchor.MiddleRight, fontSize = 13,
@@ -3620,7 +2652,7 @@ namespace MythicChronicles
             {
                 var list = side == 0 ? allies : foes;
                 bool winnerSide = side == 0 ? lastVictory : !lastVictory;
-                float x = side == 0 ? area.x + 12f : area.x + area.width / 2f + 12f;
+                float x = side == 0 ? area.x + 12f : area.x + area.width / 2f + 22f;
                 for (int i = 0; i < list.Count && i < PlayerProgressService.TeamSize; i++)
                 {
                     var entry = list[i];
@@ -3636,18 +2668,18 @@ namespace MythicChronicles
                     }
                     float frac = Mathf.Clamp01((float)entry.amount / maxDmg);
                     GUI.color = new Color(0f, 0f, 0f, .55f);
-                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 150f, 14f),
+                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 136f, 14f),
                         Texture2D.whiteTexture);
                     GUI.color = winnerSide ? new Color(1f, .75f, .25f) :
                         new Color(.45f, .45f, .5f);
-                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 150f * frac, 14f),
+                    GUI.DrawTexture(new Rect(x + 34f, y + 7f, 136f * frac, 14f),
                         Texture2D.whiteTexture);
                     GUI.color = Color.white;
                     string amtText = entry.amount >= 1000 ?
                         (entry.amount / 1000).ToString() + "K" :
                         entry.amount.ToString();
-                    GUI.Label(new Rect(x + 35f, y + 4f, 146f, 20f), amtText, amtShadow);
-                    GUI.Label(new Rect(x + 34f, y + 3f, 146f, 20f), amtText, amtStyle);
+                    GUI.Label(new Rect(x + 35f, y + 4f, 132f, 20f), amtText, amtShadow);
+                    GUI.Label(new Rect(x + 34f, y + 3f, 132f, 20f), amtText, amtStyle);
                 }
             }
         }

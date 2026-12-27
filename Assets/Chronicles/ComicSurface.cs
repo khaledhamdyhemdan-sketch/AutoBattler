@@ -15,16 +15,17 @@ namespace MythicChronicles
 
         private sealed class DynamicFont : IComicFont
         {
-            private const int Pixels = 64;
+            private readonly int Pixels;
             private readonly Font font;
             private readonly string letters;
 
-            public DynamicFont()
+            public DynamicFont(int pixels)
             {
+                Pixels = pixels;
                 font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 var text = new System.Text.StringBuilder();
                 for (char c = ' '; c < 127; c++) text.Append(c);
-                text.Append("\u2022\u2019\u00e9\u00fc\u00f6");
+                text.Append("\u2022\u2013\u2014\u2605\u2606\u25cf\u2019\u00e9\u00fc\u00f6");
                 letters = text.ToString();
             }
 
@@ -56,6 +57,8 @@ namespace MythicChronicles
         private readonly Dictionary<Look, Material> materials = new Dictionary<Look, Material>();
         private readonly ComicCanvas canvas = new ComicCanvas();
         private DynamicFont font;
+        /// <summary>Letter size in the font atlas. Set before the first frame; menus use smaller text than battles.</summary>
+        public int fontPixels = 64;
         private Shader shader;
         private Texture2D paintBrush, glowBrush;
 
@@ -64,7 +67,7 @@ namespace MythicChronicles
         {
             if (font == null)
             {
-                font = new DynamicFont();
+                font = new DynamicFont(fontPixels);
                 canvas.Font = font;
                 shader = Resources.Load<Shader>("Chronicles/Comic/ComicInk");
                 if (shader == null) shader = ChroniclesShaders.FindAny("Chronicles/ComicInk", "Sprites/Default");
@@ -90,7 +93,9 @@ namespace MythicChronicles
         public void Show(Camera view, float designWidth, float designHeight)
         {
             float unit = 2f * view.orthographicSize / designHeight;
-            transform.position = new Vector3(-designWidth * unit * .5f, view.orthographicSize, 0f);
+            // In front of wherever this camera stands, so two screens can exist side by side.
+            Vector3 eye = view.transform.position;
+            transform.position = new Vector3(eye.x - designWidth * unit * .5f, eye.y + view.orthographicSize, 0f);
             transform.localScale = new Vector3(unit, -unit, 1f);
             var everywhere = new Bounds(new Vector3(designWidth * .5f, designHeight * .5f, 0f), new Vector3(designWidth * 4f, designHeight * 4f, 1f));
             for (int i = 0; i < canvas.BatchCount; i++)
@@ -107,6 +112,20 @@ namespace MythicChronicles
                 sheet.node.SetActive(true);
             }
             for (int i = canvas.BatchCount; i < sheets.Count; i++) sheets[i].node.SetActive(false);
+            if (materials.Count > MaxMaterials) ForgetUnused();
+        }
+
+        // Browsing many portraits would otherwise keep every one of them in memory.
+        private const int MaxMaterials = 160;
+
+        private void ForgetUnused()
+        {
+            var shown = new HashSet<Material>();
+            for (int i = 0; i < canvas.BatchCount; i++) shown.Add(sheets[i].renderer.sharedMaterial);
+            var stale = new List<Look>();
+            foreach (KeyValuePair<Look, Material> pair in materials) if (!shown.Contains(pair.Value)) stale.Add(pair.Key);
+            foreach (Look look in stale) { Discard(materials[look]); materials.Remove(look); }
+            foreach (Sheet sheet in sheets) if (!sheet.node.activeSelf) sheet.renderer.sharedMaterial = null;
         }
 
         private Sheet SheetAt(int index)

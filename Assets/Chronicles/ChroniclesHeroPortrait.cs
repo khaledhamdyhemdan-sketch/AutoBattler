@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using GUI = MythicChronicles.ComicGui;
 
 namespace MythicChronicles
 {
@@ -42,6 +43,14 @@ namespace MythicChronicles
             ChroniclesPortraitAssets.Clear();
         }
 
+
+        /// <summary>The picture to show now, or null for a hero without authored art.</summary>
+        public static Texture2D Picture(string heroId, bool animated)
+        {
+            Texture2D[] frames = animated ? ChroniclesPortraitAssets.AnimatedFrames(heroId) : null;
+            if (frames != null && frames.Length > 0) return frames[Mathf.FloorToInt(Time.unscaledTime * 8f) % frames.Length];
+            return ChroniclesPortraitAssets.Static(heroId);
+        }
 
         /// <summary>Draws the hero wearing its equipped skin (base art when the skin has none).</summary>
         public static void Draw(string heroId, Rect frame, bool animated, float phase = 0f)

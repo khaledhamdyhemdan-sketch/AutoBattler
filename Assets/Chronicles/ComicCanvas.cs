@@ -85,6 +85,63 @@ namespace MythicChronicles
             Translate(pivot.x, pivot.y); Scale(scale, scale); Translate(-pivot.x, -pivot.y);
         }
 
+        /// <summary>Where a point lands after the current transform.</summary>
+        public Vector2 Point(float x, float y) { return new Vector2(ma * x + mc * y + mx, mb * x + md * y + my); }
+
+        // ---- Clipping: note where the drawing stands, draw, then trim what was added.
+
+        public struct Mark { public int batch, triangle; }
+
+        public Mark Here() { return new Mark { batch = used - 1, triangle = used > 0 ? pool[used - 1].triangles.Count : 0 }; }
+
+        private readonly List<int> kept = new List<int>();
+        private readonly List<int> shape = new List<int>(), cut = new List<int>();
+
+        /// <summary>Cuts everything drawn since the mark to an area, in transformed units.</summary>
+        public void Trim(Mark mark, Rect area)
+        {
+            for (int i = Mathf.Max(0, mark.batch); i < used; i++)
+            {
+                Batch b = pool[i];
+                int from = i == mark.batch ? mark.triangle : 0;
+                kept.Clear();
+                for (int t = from; t < b.triangles.Count; t += 3)
+                {
+                    shape.Clear();
+                    shape.Add(b.triangles[t]); shape.Add(b.triangles[t + 1]); shape.Add(b.triangles[t + 2]);
+                    for (int side = 0; side < 4 && shape.Count > 0; side++) CutSide(b, area, side);
+                    for (int k = 2; k < shape.Count; k++) { kept.Add(shape[0]); kept.Add(shape[k - 1]); kept.Add(shape[k]); }
+                }
+                b.triangles.RemoveRange(from, b.triangles.Count - from);
+                b.triangles.AddRange(kept);
+            }
+        }
+
+        private static float Inside(Vector3 p, Rect area, int side)
+        { return side == 0 ? p.y - area.yMin : side == 1 ? area.yMax - p.y : side == 2 ? p.x - area.xMin : area.xMax - p.x; }
+
+        private void CutSide(Batch b, Rect area, int side)
+        {
+            bool whole = true;
+            foreach (int v in shape) if (Inside(b.vertices[v], area, side) < 0f) { whole = false; break; }
+            if (whole) return;
+            cut.Clear();
+            for (int i = 0; i < shape.Count; i++)
+            {
+                int p = shape[i], q = shape[(i + 1) % shape.Count];
+                float dp = Inside(b.vertices[p], area, side), dq = Inside(b.vertices[q], area, side);
+                if (dp >= 0f) cut.Add(p);
+                if (dp >= 0f == dq >= 0f) continue;
+                float t = dp / (dp - dq);
+                cut.Add(b.vertices.Count);
+                b.vertices.Add(Vector3.Lerp(b.vertices[p], b.vertices[q], t));
+                b.uv.Add(Vector2.Lerp(b.uv[p], b.uv[q], t));
+                b.colors.Add(Color32.Lerp(b.colors[p], b.colors[q], t));
+            }
+            shape.Clear();
+            shape.AddRange(cut);
+        }
+
         private Batch Use(Ink ink, Texture texture, int vertices)
         {
             if (used > 0)

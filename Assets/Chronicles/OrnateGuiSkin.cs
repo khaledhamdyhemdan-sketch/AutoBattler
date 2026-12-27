@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using GUI = MythicChronicles.ComicGui;
 
 namespace MythicChronicles
 {
@@ -11,7 +12,6 @@ namespace MythicChronicles
     {
         private static readonly Dictionary<string, Texture2D> cache =
             new Dictionary<string, Texture2D>();
-        private static GUIStyle cachedButton, cachedTitle, cachedShadow;
         private static readonly Color gold = new Color(.85f, .66f, .28f);
         private static readonly Color goldBright = new Color(1f, .87f, .55f);
         private static readonly Color goldDark = new Color(.45f, .32f, .12f);
@@ -186,200 +186,49 @@ namespace MythicChronicles
             return t;
         }
 
-        // Full-screen scene backdrop, cropped to fill the 540x960 canvas.
+        // Full-screen scene backdrop, dimmed so text reads over it.
         public static void ScreenBackground(string name)
+        { GUI.Backdrop(Art(name), name == "bg_home" ? .08f : name == "bg_summon" ? .2f : .45f); }
+
+        private static readonly GUIStyle[] styles = new GUIStyle[5];
+
+        // Panels are painted by ComicGui, which goes by the style's name.
+        private static GUIStyle Boxed(int slot, string name, int side, int top)
         {
-            Texture2D art = Art(name);
-            if (art != null)
-                GUI.DrawTexture(new Rect(0, 0, 540, 960), art,
-                    ScaleMode.ScaleAndCrop);
+            return styles[slot] ?? (styles[slot] = new GUIStyle(GUI.skin.box) { name = name,
+                padding = new RectOffset(side, side, top, top) });
         }
 
-        private static GUIStyle ArtBox(Texture2D art)
-        {
-            var s = new GUIStyle(GUI.skin.box);
-            s.normal.background = art;
-            s.border = new RectOffset(0, 0, 0, 0);
-            return s;
-        }
+        /// <summary>Dark strip with gold edges, for currency and navigation.</summary>
+        public static void Bar(Rect r) { GUI.Box(r, "", Boxed(0, GUI.Strip, 0, 0)); }
 
-        // Thin ornate bar plate for currency strips, name plates and nav bars.
-        public static void Bar(Rect r)
-        {
-            Texture2D art = Art("bar_plate");
-            if (art != null)
-            {
-                GUI.Box(r, GUIContent.none, ArtBox(art));
-                return;
-            }
-            Panel(r, "bar_fallback", gold, panelFill);
-        }
-
-        public static GUIStyle ButtonStyle()
-        {
-            return ButtonStyle(true);
-        }
+        public static GUIStyle ButtonStyle() { return ButtonStyle(true); }
 
         public static GUIStyle ButtonStyle(bool primary)
         {
-            Texture2D art = Art(primary ? "btn_primary" : "btn_secondary");
-            if (art != null)
-            {
-                var sa = new GUIStyle(GUI.skin.button);
-                sa.normal.background = art;
-                sa.hover.background = art;
-                sa.active.background = art;
-                sa.border = new RectOffset(0, 0, 0, 0);
-                sa.normal.textColor = primary ? goldBright :
-                    new Color(.87f, .92f, 1f);
-                sa.hover.textColor = Color.white;
-                sa.active.textColor = Color.white;
-                sa.fontSize = 15;
-                sa.fontStyle = FontStyle.Bold;
-                sa.wordWrap = true;
-                return sa;
-            }
-            if (cachedButton != null) return cachedButton;
-            var s = new GUIStyle(GUI.skin.button);
-            s.normal.background = Frame("btn_n", gold,
-                new Color(.16f, .11f, .07f, .96f));
-            s.hover.background = Frame("btn_h", goldBright,
-                new Color(.26f, .18f, .10f, .96f));
-            s.active.background = Frame("btn_a", goldDark,
-                new Color(.10f, .07f, .04f, .96f));
-            s.border = new RectOffset(12, 12, 12, 12);
-            s.normal.textColor = goldBright;
-            s.hover.textColor = Color.white;
-            s.active.textColor = gold;
-            s.fontSize = 16;
-            s.fontStyle = FontStyle.Bold;
-            s.wordWrap = true;
-            cachedButton = s;
-            return s;
+            int slot = primary ? 3 : 4;
+            if (styles[slot] != null) return styles[slot];
+            var s = new GUIStyle(GUI.skin.button) { name = primary ? GUI.Primary : GUI.Secondary };
+            s.normal.textColor = primary ? new Color(1f, .93f, .72f) : new Color(.82f, .9f, 1f);
+            return styles[slot] = s;
         }
 
-        public static GUIStyle TitleStyle(int size)
-        {
-            if (cachedTitle != null && cachedTitle.fontSize == size) return cachedTitle;
-            var s = new GUIStyle(GUI.skin.label);
-            s.fontSize = size;
-            s.fontStyle = FontStyle.Bold;
-            s.normal.textColor = goldBright;
-            s.alignment = TextAnchor.MiddleCenter;
-            cachedTitle = s;
-            return s;
-        }
+        // Page titles: the battle banner's leaning ribbon.
+        public static void Title(Rect r, string text, int size) { GUI.Ribbon(r, text, size); }
+        public static void TitlePlate(Rect r, string text, int size) { GUI.Ribbon(r, text, size); }
 
-        // Display text with a dark offset shadow, approximating the outlined
-        // gold titles used by polished hero-collector UI.
-        public static void Title(Rect r, string text, int size)
-        {
-            Texture2D ribbon = Art("title_ribbon");
-            if (ribbon != null)
-            {
-                Rect rr = new Rect(r.x - r.width * .05f, r.y - r.height * .3f,
-                    r.width * 1.1f, r.height * 1.6f);
-                GUI.DrawTexture(rr, ribbon, ScaleMode.StretchToFill, true);
-                if (text != null && text.Length > 0)
-                {
-                    int fit = Mathf.FloorToInt(r.width * .78f / (text.Length * 0.78f));
-                    if (fit < size) size = Mathf.Max(13, fit);
-                }
-                GUIStyle onRibbon = new GUIStyle(TitleStyle(size));
-                onRibbon.normal.textColor = new Color(.16f, .07f, .01f);
-                // Inset the text so the ribbon's end ornaments never clip it.
-                GUI.Label(new Rect(r.x + r.width * .1f, r.y,
-                    r.width * .8f, r.height), text, onRibbon);
-                return;
-            }
-            GUIStyle shadow = new GUIStyle(TitleStyle(size));
-            shadow.normal.textColor = new Color(0f, 0f, 0f, .85f);
-            GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), text, shadow);
-            GUI.Label(r, text, TitleStyle(size));
-        }
+        /// <summary>List rows, toasts and short stat bands.</summary>
+        public static GUIStyle RowBox() { return Boxed(1, GUI.Row, 14, 4); }
 
-        // Heading plaque: framed dark plate with gold display text and shadow.
-        // Readable over any background art; the genre standard for page titles.
-        public static void TitlePlate(Rect r, string text, int size)
-        {
-            var plate = new GUIStyle(GUI.skin.box);
-            Texture2D plaqueArt = Art("bar_plate");
-            if (plaqueArt != null)
-            {
-                plate.normal.background = plaqueArt;
-                plate.border = new RectOffset(0, 0, 0, 0);
-            }
-            else
-            {
-                plate.normal.background = Frame("titleplate_frame", gold,
-                    new Color(.07f, .055f, .11f, .93f), 64, 4);
-                plate.border = new RectOffset(12, 12, 12, 12);
-            }
-            GUI.Box(r, GUIContent.none, plate);
-            // Shrink long titles so they stay inside the plate ornaments.
-            if (text != null && text.Length > 0)
-            {
-                int fit = Mathf.FloorToInt((r.width - 110f) / (text.Length * 0.78f));
-                if (fit < size) size = Mathf.Max(13, fit);
-            }
-            GUIStyle shadow = new GUIStyle(TitleStyle(size));
-            shadow.normal.textColor = new Color(0f, 0f, 0f, .9f);
-            shadow.wordWrap = true;
-            GUI.Label(new Rect(r.x + 2, r.y + 2, r.width, r.height), text, shadow);
-            GUIStyle top = new GUIStyle(TitleStyle(size));
-            top.wordWrap = true;
-            GUI.Label(r, text, top);
-        }
+        /// <summary>Reward-grid cells and filter chips.</summary>
+        public static GUIStyle CellBox() { return Boxed(2, GUI.Cell, 3, 3); }
 
-        private static GUIStyle cachedRowBox, cachedCellBox;
-
-        // Illustrated horizontal row plaque (bar_plate art): list rows, toast
-        // strips and short stat bands. Replaces collapsed 9-slice square frames.
-        public static GUIStyle RowBox()
-        {
-            if (cachedRowBox != null) return cachedRowBox;
-            var s = new GUIStyle(GUI.skin.box);
-            Texture2D art = Art("bar_plate");
-            if (art != null)
-            {
-                s.normal.background = art;
-                s.border = new RectOffset(0, 0, 0, 0);
-            }
-            s.padding = new RectOffset(14, 14, 4, 4);
-            cachedRowBox = s;
-            return s;
-        }
-
-        // Small illustrated cell (panel_frame art stretched whole, no slicing):
-        // reward-grid cells and filter chips too small for 9-slice corners.
-        public static GUIStyle CellBox()
-        {
-            if (cachedCellBox != null) return cachedCellBox;
-            var s = new GUIStyle(GUI.skin.box);
-            Texture2D art = Art("panel_frame");
-            if (art != null)
-            {
-                s.normal.background = art;
-                s.border = new RectOffset(0, 0, 0, 0);
-            }
-            s.padding = new RectOffset(3, 3, 3, 3);
-            cachedCellBox = s;
-            return s;
-        }
-
-        // Framed panel draw helper (authored art when present, else 9-slice).
         public static void Panel(Rect r, string key, Color border, Color fill)
         {
-            Texture2D art = Art("panel_frame");
-            if (art != null)
-            {
-                GUI.Box(r, GUIContent.none, ArtBox(art));
-                return;
-            }
-            var s = new GUIStyle(GUI.skin.box);
-            s.normal.background = Frame(key, border, fill);
-            s.border = new RectOffset(12, 12, 12, 12);
-            GUI.Box(r, GUIContent.none, s);
+            Color old = GUI.backgroundColor;
+            GUI.backgroundColor = border;
+            GUI.Box(r, "", RowBox());
+            GUI.backgroundColor = old;
         }
 
         // Pulsing warm glow behind a call-to-action control.

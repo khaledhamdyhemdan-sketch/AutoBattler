@@ -31,7 +31,47 @@ namespace MythicChronicles.EditorTools
             shots += CaptureComic("battle_panel_stage1_", 1, WorldsCatalog.StartingHeroes, outDir);
             // High rarity heroes with painted ultimates, against a chapter guardian.
             shots += CaptureComic("battle_panel_gods_", 20, new[] { "ra", "hades", "athena", "isis", "thor", "nyx" }, outDir);
+            shots += CaptureMenus(outDir);
             return shots;
+        }
+
+        // Paints the menu pages as a player some way into the game would see them.
+        private static int CaptureMenus(string outDir)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "chronicles-menu-" + System.Guid.NewGuid().ToString("N"));
+            var progress = new PlayerProgressService(root);
+            PlayerSave save = progress.Data;
+            string[] team = { "ra", "hades", "athena", "isis", "thor", "nyx" };
+            foreach (string id in team)
+                if (progress.FindOwnedHero(id) == null) save.heroes.Add(new OwnedHero { id = id, level = 12, stars = 3 });
+            save.selectedTeam = new List<string>(team);
+            save.tutorialCompleted = true;
+            save.lastClearedStage = 13;
+            save.gold = 128400; save.gems = 5320; save.summonTickets = 14;
+
+            var holder = new GameObject("menu capture");
+            ChroniclesGame game = holder.AddComponent<ChroniclesGame>();
+            var view = new GameObject("menu view");
+            view.transform.position = new Vector3(0f, 500f, -10f);
+            Camera cam = view.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.orthographic = true;
+            RenderTexture rt = new RenderTexture(720, 1600, 24);
+            cam.aspect = rt.width / (float)rt.height;
+            string[] pages = { "Home", "Heroes", "HeroDetails", "Summon", "Chapters", "Formation", "StageStory", "More",
+                "Quests", "Events", "Login", "Shop", "Towers", "Settings", "Results" };
+            for (int i = 0; i < pages.Length; i++)
+            {
+                game.Capture(pages[i], cam, progress, "hades", rt.width, rt.height);
+                Save(cam, rt, Path.Combine(outDir, "menu_" + i.ToString("00") + "_" + pages[i] + ".png"));
+            }
+            rt.Release();
+            Object.DestroyImmediate(view);
+            Object.DestroyImmediate(holder);
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            Debug.Log("BattleScreenshotRig: wrote " + pages.Length + " menu pages");
+            return pages.Length;
         }
 
         // Plays a battle on the comic screen and captures its telling moments: the

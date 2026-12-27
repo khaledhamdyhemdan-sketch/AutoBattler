@@ -1,4 +1,5 @@
 using UnityEngine;
+using GUI = MythicChronicles.ComicGui;
 
 namespace MythicChronicles
 {
