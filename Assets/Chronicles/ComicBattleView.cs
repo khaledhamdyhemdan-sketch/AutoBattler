@@ -325,8 +325,10 @@ namespace MythicChronicles
             }
             if (card.boss && card.alive)
             {
-                g.Slant(q[0].x + 14f, q[0].y + 12f, 112f, 34f, 8f, new Color(.55f, .1f, .1f, .95f), new Color(.3f, .03f, .06f, .95f));
-                g.Text("BOSS", q[0].x + 74f, q[0].y + 29f, 24f, Gold);
+                // Just above the name: faces are at the top of a card.
+                float bx = (Side(q, false, .9f).x + Side(q, true, .9f).x) * .5f, by = q[3].y - 103f;
+                g.Slant(bx - 60f, by - 17f, 112f, 34f, 8f, new Color(.55f, .1f, .1f, .95f), new Color(.3f, .03f, .06f, .95f));
+                g.Text("BOSS", bx, by, 24f, Gold);
             }
         }
 
