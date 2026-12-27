@@ -31,6 +31,9 @@ namespace MythicChronicles.EditorTools
             shots += CaptureComic("battle_panel_stage1_", 1, WorldsCatalog.StartingHeroes, outDir);
             // High rarity heroes with painted ultimates, against a chapter guardian.
             shots += CaptureComic("battle_panel_gods_", 20, new[] { "ra", "hades", "athena", "isis", "thor", "nyx" }, outDir);
+            // The other chapter guardians, one opening frame each.
+            foreach (int chapter in new[] { 1, 3, 4, 5, 6 })
+                shots += CaptureComic("battle_guardian_" + chapter + "_", chapter * 10, WorldsCatalog.StartingHeroes, outDir, 1);
             shots += CaptureMenus(outDir);
             return shots;
         }
@@ -76,7 +79,7 @@ namespace MythicChronicles.EditorTools
 
         // Plays a battle on the comic screen and captures its telling moments: the
         // opening, then a basic attack, skill and ultimate in flight and landing.
-        private static int CaptureComic(string prefix, int stageId, IEnumerable<string> heroes, string outDir)
+        private static int CaptureComic(string prefix, int stageId, IEnumerable<string> heroes, string outDir, int limit = 12)
         {
             var squad = new List<OwnedHero>();
             foreach (string id in heroes) squad.Add(new OwnedHero { id = id, level = 12, stars = 1 });
@@ -93,7 +96,7 @@ namespace MythicChronicles.EditorTools
             int shots = 0, ultimates = 0;
             float was = 0f;
             const float step = 1f / 30f;
-            for (int frame = 0; frame < 6000 && !battle.Complete && shots < 12; frame++)
+            for (int frame = 0; frame < 6000 && !battle.Complete && shots < limit; frame++)
             {
                 battle.Tick(step, step);
                 string moment = null;

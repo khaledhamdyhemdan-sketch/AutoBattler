@@ -32,6 +32,9 @@ namespace MythicChronicles
             new LinkedList<string>();
         public const string DefaultSkin = "default";
 
+        /// <summary>Chapter guardians are not in the hero roster but have a still: boss_chapter_1 ... boss_chapter_6.</summary>
+        public const string GuardianPrefix = "boss_chapter_";
+
         /// <summary>Returns the equipped skin ID for a hero (set by the game at startup).</summary>
         public static Func<string, string> EquippedSkinResolver;
 
@@ -48,7 +51,8 @@ namespace MythicChronicles
 
         private static Entry Resolve(string id, string skinId)
         {
-            if (string.IsNullOrEmpty(id) || WorldsCatalog.FindHero(id) == null)
+            if (string.IsNullOrEmpty(id) || (WorldsCatalog.FindHero(id) == null &&
+                !id.StartsWith(GuardianPrefix, StringComparison.Ordinal)))
                 return null;
             if (skinId != DefaultSkin && HeroSkinCatalog.Find(id, skinId) == null)
                 return null;

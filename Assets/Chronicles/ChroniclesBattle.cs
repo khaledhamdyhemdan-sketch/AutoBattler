@@ -171,7 +171,7 @@ namespace MythicChronicles
                 if (stage.boss && i == 0)
                 {
                     ChapterDefinition chapter = WorldsCatalog.Chapters[stage.chapter - 1];
-                    enemy = new HeroDefinition("boss_chapter_" + chapter.number,
+                    enemy = new HeroDefinition(ChroniclesPortraitAssets.GuardianPrefix + chapter.number,
                         chapter.boss, chapter.origin, CombatRole.Warrior, Rarity.Legendary,
                         "A corrupted guardian of the fractured Loom.");
                 }

@@ -33,6 +33,9 @@ namespace MythicChronicles.EditorTools
                 foreach (bool ultimate in new[] { false, true })
                     CaptureOne(tier, ultimate, outDir);
             Debug.Log("VfxScreenshotRig: captures written to " + outDir);
+            // The offline checks need the editor, so the build runs them here; read the result in vfx-editor.log.
+            try { MythicChronicles.Editor.ChroniclesAllChecks.Run(); }
+            catch (System.Exception failed) { Debug.LogError("OFFLINE CHECKS FAILED: " + failed.Message); }
             EditorApplication.Exit(0);
         }
 

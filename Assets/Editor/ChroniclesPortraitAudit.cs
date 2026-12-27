@@ -117,6 +117,13 @@ namespace MythicChronicles.Editor
                 Debug.LogError("[Portrait Audit] Catalog does not match the generated hero roster.");
             }
 
+            foreach (ChapterDefinition chapter in WorldsCatalog.Chapters)
+                if (ChroniclesPortraitAssets.Static(ChroniclesPortraitAssets.GuardianPrefix + chapter.number) == null)
+                {
+                    missingStill++;
+                    Debug.LogError("[Portrait Audit] Missing guardian art: " + chapter.boss);
+                }
+
             // Verify English across story content, not just character cards.
             for (int stage = 1; stage <= 60; stage++)
             {
