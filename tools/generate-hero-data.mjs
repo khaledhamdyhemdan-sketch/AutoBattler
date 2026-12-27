@@ -32,6 +32,7 @@ const ENUMS = {
   element: csEnum('Assets/Chronicles/HeroElements.cs', 'HeroElement'),
   effect: csEnum('Assets/Chronicles/HeroAbilityCatalog.cs', 'AbilityEffect'),
   passive: csEnum('Assets/Chronicles/HeroAbilityCatalog.cs', 'HeroPassive'),
+  twist: csEnum('Assets/Chronicles/HeroAbilityCatalog.cs', 'HeroTwist'),
   species: csEnum('Assets/Chronicles/HeroPortraitIdentityCatalog.cs', 'PortraitSpecies'),
   prop: csEnum('Assets/Chronicles/HeroPortraitIdentityCatalog.cs', 'PortraitProp'),
   crown: csEnum('Assets/Chronicles/HeroPortraitIdentityCatalog.cs', 'PortraitCrown'),
@@ -48,6 +49,7 @@ export function validateRoster(roster, legacy = JSON.parse(read(LEGACY))) {
   const heroes = roster.heroes;
   if (!Array.isArray(heroes) || heroes.length === 0) fail('Roster has no heroes');
   const ids = new Set();
+  const casts = new Map();
   for (const h of heroes ?? []) {
     const at = 'hero ' + (h.id ?? '?') + ': ';
     if (!/^[a-z][a-z0-9_]*$/.test(h.id ?? '')) fail(at + 'id must be lowercase a-z, 0-9 or _');
@@ -67,6 +69,14 @@ export function validateRoster(roster, legacy = JSON.parse(read(LEGACY))) {
     if (!ENUMS.passive.has(k.passive)) fail(at + 'invalid kit.passive "' + k.passive + '"');
     for (const f of ['skillPower', 'ultimatePower', 'cooldown'])
       if (!(Number.isFinite(k[f]) && k[f] > 0 && k[f] < 20)) fail(at + 'kit.' + f + ' must be a number in (0, 20)');
+    // No two heroes may share a skill, or an ultimate, that plays the same.
+    for (const f of ['skill', 'ultimate']) {
+      const twist = k[f + 'Twist'], value = k[f + 'TwistValue'], cast = [f, k[f], twist].join(' ');
+      if (!ENUMS.twist.has(twist) || twist === 'None') fail(at + 'invalid kit.' + f + 'Twist "' + twist + '"');
+      if (!(Number.isInteger(value) && value >= 0 && value <= 100)) fail(at + 'kit.' + f + 'TwistValue must be 0-100');
+      if (casts.has(cast)) fail(at + 'plays the same ' + f + ' as ' + casts.get(cast));
+      casts.set(cast, h.id);
+    }
     const p = h.fallbackPortrait ?? {};
     for (const f of ['species', 'prop', 'crown'])
       if (!ENUMS[f].has(p[f])) fail(at + 'invalid fallbackPortrait.' + f + ' "' + p[f] + '"');
@@ -138,7 +148,8 @@ export function renderCSharp(roster) {
     w('                ' + cs(k.ultimateName) + ', AbilityEffect.' + k.ultimate + ', ' + f(k.ultimatePower) + ', ' +
       cs(k.passiveName) + ', HeroPassive.' + k.passive + ',');
     w('                ' + cs(k.skillDescription) + ', ' + cs(k.ultimateDescription) + ', ' +
-      cs(k.passiveDescription) + ', ' + f(k.cooldown) + ')' + (i < H.length - 1 ? ',' : ''));
+      cs(k.passiveDescription) + ', ' + f(k.cooldown) + ', HeroTwist.' + k.skillTwist + ', ' + k.skillTwistValue +
+      ', HeroTwist.' + k.ultimateTwist + ', ' + k.ultimateTwistValue + ')' + (i < H.length - 1 ? ',' : ''));
   });
   w('        };');
   w('');

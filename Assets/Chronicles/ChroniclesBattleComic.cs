@@ -124,6 +124,10 @@ namespace MythicChronicles
             cast.effect = plan.effect;
             cast.targets.Clear();
             foreach (TurnUnit target in plan.targets) cast.targets.Add(target.slot);
+            cast.echoes.Clear();
+            foreach (TurnEvent e in turnEvents)
+                if (e.kind == TurnEventKind.Damage && e.source == cast.actor && !cast.targets.Contains(e.target) &&
+                    !cast.echoes.Contains(e.target)) cast.echoes.Add(e.target);
             cast.splash = null;
             switch (cast.kind)
             {

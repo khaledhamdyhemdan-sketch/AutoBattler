@@ -836,11 +836,14 @@ namespace MythicChronicles
             float at = turnClock + impact;
             int lastStruck = -1;
             bool opening = PanelLayout;
+            float echo = at + ComicBattleView.EchoDelay;
             foreach (TurnEvent e in turnEvents)
             {
                 // Burn ticks as the turn opens, before the hero moves.
                 opening &= e.source < 0;
                 if (opening) { impacts.Enqueue(new Impact { at = turnClock + .05f, hit = e }); continue; }
+                // Damage that spreads past the targets arrives a beat later.
+                if (PanelLayout && comic.cast.echoes.Contains(e.target) && e.source == plan.actor.slot) at = Mathf.Max(at, echo);
                 if (e.kind == TurnEventKind.Damage || e.kind == TurnEventKind.Dodge)
                 {
                     // Repeated strikes on one hero land one after the other.
@@ -899,6 +902,11 @@ namespace MythicChronicles
                 case TurnEventKind.Status:
                     ShowStatus(e.status, target);
                     break;
+                case TurnEventKind.Twist:
+                    Floating(e.twist == HeroTwist.Jam ? "SKILL DELAYED" : e.twist == HeroTwist.Rewind ? "SKILL READY" :
+                        e.twist == HeroTwist.Dispel ? "DISPELLED" : e.twist == HeroTwist.Cleanse ? "CLEANSED" : "ACTS AGAIN",
+                        target, e.twist == HeroTwist.Jam || e.twist == HeroTwist.Dispel ? new Color(.8f, .6f, 1f) : new Color(.55f, 1f, .6f));
+                    break;
                 case TurnEventKind.Revive:
                     target.hp = e.amount;
                     Floating(source == target ? "LAST STAND" : "RESCUED", target,
@@ -954,6 +962,8 @@ namespace MythicChronicles
                 case TurnStatus.Slow: Floating("SPEED DOWN", target, new Color(.6f, .75f, 1f)); break;
                 case TurnStatus.Rally: Floating("RALLY", target, help); break;
                 case TurnStatus.Taunt: Floating("TAUNT", target, help); break;
+                case TurnStatus.Thorns: Floating("THORNS", target, help); break;
+                case TurnStatus.Regen: Floating("REGEN", target, help); break;
                 case TurnStatus.Burn: Floating("BURN", target, new Color(1f, .5f, .2f)); break;
                 case TurnStatus.Stun: Floating("STUN", target, harm); break;
                 case TurnStatus.Stone: Floating("PETRIFIED", target, harm); break;
@@ -963,7 +973,7 @@ namespace MythicChronicles
         }
 
         private static readonly string[] StatusTags =
-            { "BURN", "STUN", "STONE", "MUTE", "SLOW", "FAST", "CURSE", "RALLY", "TAUNT" };
+            { "BURN", "STUN", "STONE", "MUTE", "SLOW", "FAST", "CURSE", "RALLY", "TAUNT", "THORNS", "REGEN" };
 
         private void ResolveBasic(Combatant actor, Combatant target)
         {

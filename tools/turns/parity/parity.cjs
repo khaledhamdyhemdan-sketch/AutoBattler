@@ -3,7 +3,7 @@
 const {execFileSync}=require('node:child_process'),path=require('node:path')
 const combat=require('../combat.cjs')
 const H=require('../../../shared/heroes/hero-roster.json').heroes,ids=H.map(h=>h.id)
-const STATUS=['burn','stun','stone','silence','slow','haste','curse','rally','taunt']
+const STATUS=['burn','stun','stone','silence','slow','haste','curse','rally','taunt','thorns','regen']
 function mulberry(a){return()=>{
  a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t
  return((t^t>>>14)>>>0)/4294967296}}
@@ -18,6 +18,9 @@ for(const h of H)for(let slot=0;slot<12;slot++)for(const kind of ['basic','skill
  const line=party.slice(from).concat(party).slice(0,11);line.splice(slot,0,h.id)
  const s=`cast ${seed} ${slot} ${kind} ${line}`,m=combat(H,line,mulberry(seed++))
  m.P.forEach(b=>{b.h=50+b.i;b.energy=50})
+ // Someone to revive, shields to break and statuses to strip.
+ m.P[(slot+1)%12].h=0
+ m.P.forEach(b=>{if(b.i%2&&b.h){b.s=10;b.fx={rally:2,curse:2}}})
  const plan=m.plan(m.P[slot],kind);m.resolve(plan)
  scenarios.push(s);expected.push('# '+s,print(m,plan));casts++
 }

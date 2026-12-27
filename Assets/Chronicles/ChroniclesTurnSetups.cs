@@ -12,7 +12,7 @@ namespace MythicChronicles
         // where basic attacks hit for three times attack and skills for less.
         private const double AttackToStrength = 1.8;
         private const float GuardianSkill = .5f;
-        private const double RaidDamageTaken = 2.75;
+        private const double RaidDamageTaken = 2.35;
 
         public static TurnUnitSetup For(HeroDefinition hero, float maxHp, float attack, float armor,
             float skillFactor, float ultimateFactor, float passiveScale, float energy, int speed)

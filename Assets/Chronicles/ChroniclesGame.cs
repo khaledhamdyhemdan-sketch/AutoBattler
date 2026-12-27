@@ -1788,12 +1788,14 @@ namespace MythicChronicles
                 showHeroSkills = true;
             if (showHeroSkills && kit != null)
             {
-                GUI.Label(new Rect(290, 410, 203, 256),
-                    "SKILL: " + kit.skillName + "\n" +
-                    kit.skillDescription + "\n\nULTIMATE: " +
-                    kit.ultimateName + "\n" + kit.ultimateDescription +
-                    "\n\nPASSIVE: " + kit.passiveName + "\n" +
-                    kit.passiveDescription, tiny);
+                var text = new GUIContent("SKILL: " + kit.skillName + "\n" + kit.SkillText +
+                    "\n\nULTIMATE: " + kit.ultimateName + "\n" + kit.UltimateText +
+                    "\n\nPASSIVE: " + kit.passiveName + "\n" + kit.passiveDescription);
+                // Longer kits shrink a little to stay inside the panel.
+                var fitted = new GUIStyle(tiny) { wordWrap = true };
+                if (fitted.fontSize == 0) fitted.fontSize = 13;
+                while (fitted.fontSize > 9 && fitted.CalcHeight(text, 211f) > 262f) fitted.fontSize--;
+                GUI.Label(new Rect(286, 404, 211, 264), text, fitted);
             }
             else
             {

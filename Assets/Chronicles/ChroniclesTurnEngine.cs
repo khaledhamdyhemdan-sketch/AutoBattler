@@ -5,9 +5,9 @@ namespace MythicChronicles
 {
     public enum TurnActionKind { Skip, Basic, Skill, Ultimate }
 
-    public enum TurnStatus { Burn, Stun, Stone, Silence, Slow, Haste, Curse, Rally, Taunt }
+    public enum TurnStatus { Burn, Stun, Stone, Silence, Slow, Haste, Curse, Rally, Taunt, Thorns, Regen }
 
-    public enum TurnEventKind { Damage, Heal, Shield, Energy, Status, Dodge, Revive, Defeat }
+    public enum TurnEventKind { Damage, Heal, Shield, Energy, Status, Dodge, Revive, Defeat, Twist }
 
     /// <summary>One visible outcome, in the order it happened. source is -1 for burn ticks and round effects.</summary>
     public struct TurnEvent
@@ -18,6 +18,8 @@ namespace MythicChronicles
         public int blocked;
         public bool critical;
         public TurnStatus status;
+        /// <summary>Twist events only: a change no other event shows, such as a delayed skill.</summary>
+        public HeroTwist twist;
     }
 
     /// <summary>
@@ -52,7 +54,7 @@ namespace MythicChronicles
 
     public sealed class TurnUnit
     {
-        public const int StatusCount = 9;
+        public const int StatusCount = 11;
 
         public readonly int slot, team;
         public readonly bool front;
@@ -134,7 +136,11 @@ namespace MythicChronicles
     {
         public const int TeamSize = 6, UnitCount = 12;
         public const int MaxEnergy = 100, MaxShieldPercent = 55;
-        private const int HasteSpeed = 18, SlowSpeed = 20;
+        private const int HasteSpeed = 18, SlowSpeed = 20, RegenPercent = 8;
+        private static readonly TurnStatus[] Ailments = { TurnStatus.Burn, TurnStatus.Stun, TurnStatus.Stone,
+            TurnStatus.Silence, TurnStatus.Slow, TurnStatus.Curse };
+        private static readonly TurnStatus[] Boons = { TurnStatus.Haste, TurnStatus.Rally, TurnStatus.Taunt,
+            TurnStatus.Thorns, TurnStatus.Regen };
 
         private readonly TurnUnit[] units = new TurnUnit[UnitCount];
         private readonly Func<double> random;
@@ -345,13 +351,14 @@ namespace MythicChronicles
             }
         }
 
-        /// <summary>Applies burn at the start of a turn. Resolve does this itself; call it first only to show the tick separately.</summary>
+        /// <summary>Applies burn and regeneration at the start of a turn. Resolve does this itself; call it first only to show the tick separately.</summary>
         public void BeginTurn(TurnUnit actor, List<TurnEvent> events = null)
         {
             if (events != null) log = events;
             if (actor.begun) return;
             actor.begun = true;
             if (actor.Alive && actor.Has(TurnStatus.Burn)) Damage(-1, actor, actor.burnDamage);
+            if (actor.Alive && actor.Has(TurnStatus.Regen)) Heal(-1, actor, actor.Percent(RegenPercent));
         }
 
         public void Resolve(TurnPlan plan, List<TurnEvent> events = null)
@@ -373,6 +380,7 @@ namespace MythicChronicles
             if (plan.kind == TurnActionKind.Skill && actor.setup.energyDrain > 0)
                 foreach (TurnUnit enemy in Living(1 - actor.team)) Energize(actor, enemy, -actor.setup.energyDrain);
 
+            struck.Clear(); dealtTotal = 0; fell = 0;
             Apply(plan, stoneTarget);
             if (plan.kind == TurnActionKind.Skill && actor.setup.secondEffect.HasValue)
             {
@@ -381,6 +389,9 @@ namespace MythicChronicles
                 Aim(second);
                 Apply(second, stoneTarget);
             }
+
+            if (plan.kind == TurnActionKind.Skill) Twist(plan, actor.kit.skillTwist, actor.kit.skillTwistValue);
+            else if (ultimate) Twist(plan, actor.kit.ultimateTwist, actor.kit.ultimateTwistValue);
 
             for (int i = 0; i < TurnUnit.StatusCount; i++)
                 if (actor.statuses[i] > 0) actor.statuses[i]--;
@@ -392,9 +403,10 @@ namespace MythicChronicles
         private void Apply(TurnPlan plan, TurnUnit stoneTarget)
         {
             TurnUnit actor = plan.actor;
-            double value = plan.power * actor.setup.strength *
-                (plan.kind == TurnActionKind.Skill ? actor.setup.skillFactor :
-                plan.kind == TurnActionKind.Ultimate ? actor.setup.ultimateFactor : 1);
+            double value = CastValue(plan);
+            if (TwistOf(plan) == HeroTwist.Shatter)
+                foreach (TurnUnit target in plan.targets)
+                    if (target.Alive && target.team != actor.team && target.shield > 0) Damage(actor.slot, target, target.shield);
 
             foreach (TurnUnit target in plan.targets)
             {
@@ -410,7 +422,7 @@ namespace MythicChronicles
                         break;
                     case AbilityEffect.HealLowest:
                     case AbilityEffect.HealTeam:
-                        Heal(actor, target, value);
+                        Heal(actor.slot, target, value);
                         if (actor.passive == HeroPassive.Compassion)
                             Shield(actor, target, target.Percent(6 * actor.setup.passiveScale));
                         break;
@@ -424,14 +436,168 @@ namespace MythicChronicles
                         break;
                     default:
                         int strikes = plan.effect == AbilityEffect.TripleStrike ? 3 : 1;
+                        bool landed = false, spiked = target.Has(TurnStatus.Thorns);
                         for (int i = 0; i < strikes && target.Alive; i++)
-                            Strike(plan, target, value, target == stoneTarget);
+                            landed |= Strike(plan, target, value, target == stoneTarget);
+                        if (landed) struck.Add(target);
+                        if (!target.Alive) fell++;
+                        // Thorns wound but never kill.
+                        if (landed && spiked && target.Alive)
+                            Damage(target.slot, actor, Math.Min(target.setup.strength / 2 * actor.setup.damageTaken,
+                                actor.hp + actor.shield - 1));
                         break;
                 }
             }
         }
 
-        private void Strike(TurnPlan plan, TurnUnit target, double value, bool stoneTarget)
+        // What this cast has done so far, for its twist.
+        private readonly List<TurnUnit> struck = new List<TurnUnit>();
+        private double dealtTotal;
+        private int fell;
+
+        private static HeroTwist TwistOf(TurnPlan plan)
+        {
+            return plan.kind == TurnActionKind.Skill ? plan.actor.kit.skillTwist :
+                plan.kind == TurnActionKind.Ultimate ? plan.actor.kit.ultimateTwist : HeroTwist.None;
+        }
+
+        private static double CastValue(TurnPlan plan)
+        {
+            TurnUnitSetup setup = plan.actor.setup;
+            return plan.power * setup.strength * (plan.kind == TurnActionKind.Skill ? setup.skillFactor :
+                plan.kind == TurnActionKind.Ultimate ? setup.ultimateFactor : 1);
+        }
+
+        private void Twist(TurnPlan plan, HeroTwist twist, int n)
+        {
+            if (twist == HeroTwist.None) return;
+            TurnUnit actor = plan.actor, first = plan.targets.Count > 0 ? plan.targets[0] : null;
+            bool support = first != null && first.team == actor.team;
+            List<TurnUnit> allies = Living(actor.team), others = allies.FindAll(u => u != actor);
+            if (others.Count == 0) others = allies;
+            List<TurnUnit> enemies = Living(1 - actor.team), rest = enemies.FindAll(u => u != first);
+            // A cast that hurts nobody aims its extra rule at the fastest enemy.
+            List<TurnUnit> foes = support ? new List<TurnUnit>() : struck.FindAll(u => u.Alive);
+            if (support && enemies.Count > 0) foes.Add(Top(enemies, Fastest));
+            List<TurnUnit> friends = support ? plan.targets.FindAll(u => u.Alive) : new List<TurnUnit> { actor };
+            double extra = CastValue(plan) * n / 100;
+            switch (twist)
+            {
+                case HeroTwist.Splash: Extra(actor, rest.FindAll(u => u.front == first.front), extra); break;
+                case HeroTwist.Pierce: Extra(actor, rest.FindAll(u => u.slot % 3 == first.slot % 3), extra); break;
+                case HeroTwist.Chain:
+                    TurnUnit weakest = Lowest(rest);
+                    var chained = new List<TurnUnit>();
+                    if (weakest != null) { chained.Add(weakest); rest.Remove(weakest); weakest = Lowest(rest); }
+                    if (weakest != null) chained.Add(weakest);
+                    Extra(actor, chained, extra);
+                    break;
+                case HeroTwist.Backline: Extra(actor, foes.FindAll(u => !u.front), extra); break;
+                case HeroTwist.Duel: Extra(actor, foes.FindAll(u => u.hp > u.Percent(50)), extra); break;
+                case HeroTwist.LastStand: if (actor.Below(75)) Extra(actor, foes, extra); break;
+                case HeroTwist.Finish:
+                    foreach (TurnUnit u in foes) if (!u.setup.boss && u.Below(n)) Damage(actor.slot, u, u.hp + u.shield); break;
+                case HeroTwist.Ignite:
+                    foreach (TurnUnit u in foes) Burn(actor, u, n); break;
+                case HeroTwist.Chill: Give(actor, foes, TurnStatus.Slow, n); break;
+                case HeroTwist.Hex: Give(actor, foes, TurnStatus.Curse, n); break;
+                case HeroTwist.Stagger: if (foes.Count > 0) Apply(actor, Top(foes, Fastest), TurnStatus.Stun, n); break;
+                case HeroTwist.Mute: if (foes.Count > 0) Apply(actor, Top(foes, MostCharged), TurnStatus.Silence, n); break;
+                case HeroTwist.Jam: 
+                    foreach (TurnUnit u in foes)
+                    {
+                        u.readyRound = Math.Max(u.readyRound, RoundNumber) + n;
+                        Cue(actor, u, twist);
+                    }
+                    break;
+                case HeroTwist.Sap: foreach (TurnUnit u in foes) Energize(actor, u, -n); break;
+                case HeroTwist.Siphon:
+                    int stolen = 0;
+                    foreach (TurnUnit u in foes) { int had = u.energy; Energize(actor, u, -n); stolen += had - u.energy; }
+                    Energize(actor, Top(allies, u => -u.energy), stolen);
+                    break;
+                case HeroTwist.Dispel: foreach (TurnUnit u in foes) if (Strip(u, Boons)) Cue(actor, u, twist); break;
+                case HeroTwist.Reap: if (fell > 0) Energize(actor, actor, n); break;
+                case HeroTwist.Encore: if (fell > 0) { actor.acted = false; Cue(actor, actor, twist); } break;
+                case HeroTwist.Leech: Heal(actor.slot, actor, dealtTotal * n / 100); break;
+                case HeroTwist.Harvest: Heal(actor.slot, Lowest(allies), dealtTotal * n / 100); break;
+                case HeroTwist.WardSelf: Shield(actor, actor, actor.Percent(n)); break;
+                case HeroTwist.WardTeam: foreach (TurnUnit u in allies) Shield(actor, u, u.Percent(n)); break;
+                case HeroTwist.WardWeak: TurnUnit guarded = Lowest(allies); Shield(actor, guarded, guarded.Percent(n)); break;
+                case HeroTwist.MendSelf: Heal(actor.slot, actor, actor.Percent(n)); break;
+                case HeroTwist.MendTeam: foreach (TurnUnit u in allies) Heal(actor.slot, u, u.Percent(n)); break;
+                case HeroTwist.MendWeak: TurnUnit mended = Lowest(allies); Heal(actor.slot, mended, mended.Percent(n)); break;
+                case HeroTwist.Cleanse: foreach (TurnUnit u in friends) if (Strip(u, Ailments)) Cue(actor, u, twist); break;
+                case HeroTwist.Thorns: Give(actor, friends, TurnStatus.Thorns, n); break;
+                case HeroTwist.Regen: Give(actor, friends, TurnStatus.Regen, n); break;
+                case HeroTwist.HasteSelf: Apply(actor, actor, TurnStatus.Haste, n); break;
+                case HeroTwist.HasteTeam: Give(actor, allies, TurnStatus.Haste, n); break;
+                case HeroTwist.ChargeSelf: Energize(actor, actor, n); break;
+                case HeroTwist.ChargeTop: Energize(actor, Top(others, MostCharged), n); break;
+                case HeroTwist.ChargeTeam: foreach (TurnUnit u in allies) Energize(actor, u, n); break;
+                case HeroTwist.RallySelf: Apply(actor, actor, TurnStatus.Rally, n); break;
+                case HeroTwist.RallyTop: Apply(actor, Top(others, Fastest), TurnStatus.Rally, n); break;
+                case HeroTwist.Rewind: 
+                    foreach (TurnUnit u in allies)
+                        if (u.readyRound > RoundNumber) { u.readyRound = RoundNumber; Cue(actor, u, twist); }
+                    break;
+                case HeroTwist.Revive: Revive(actor, n); break;
+            }
+        }
+
+        private void Extra(TurnUnit actor, List<TurnUnit> targets, double value)
+        { foreach (TurnUnit u in targets) Damage(actor.slot, u, value * u.setup.damageTaken); }
+
+        private void Give(TurnUnit source, List<TurnUnit> targets, TurnStatus status, int turns)
+        { foreach (TurnUnit u in targets) Apply(source, u, status, turns); }
+
+        /// <summary>Puts a status on a unit outside a turn, for tests and set-up.</summary>
+        public void Grant(TurnUnit unit, TurnStatus status, int turns) { Apply(unit, unit, status, turns); }
+
+        private static bool Strip(TurnUnit u, TurnStatus[] statuses)
+        {
+            bool had = Array.Exists(statuses, u.Has);
+            foreach (TurnStatus status in statuses) u.statuses[(int)status] = 0;
+            RefreshSpeed(u);
+            return had;
+        }
+
+        private void Cue(TurnUnit source, TurnUnit target, HeroTwist twist)
+        {
+            log.Add(new TurnEvent { kind = TurnEventKind.Twist, source = source.slot, target = target.slot, twist = twist });
+        }
+
+        // The first fallen ally stands again, and acts from the next round.
+        private void Revive(TurnUnit actor, int percent)
+        {
+            TurnUnit back = Array.Find(units, u => u.team == actor.team && !u.Alive);
+            if (back == null) return;
+            back.hp = Math.Max(1, Round(back.Percent(percent)));
+            back.acted = true;
+            Array.Clear(back.statuses, 0, TurnUnit.StatusCount);
+            RefreshSpeed(back);
+            Log(TurnEventKind.Revive, actor.slot, back, back.hp);
+        }
+
+        private static int Fastest(TurnUnit u) { return u.Speed; }
+        private static int MostCharged(TurnUnit u) { return u.energy; }
+
+        private static TurnUnit Top(List<TurnUnit> list, Func<TurnUnit, int> score)
+        {
+            TurnUnit best = null;
+            foreach (TurnUnit u in list) if (best == null || score(u) > score(best)) best = u;
+            return best;
+        }
+
+        private void Burn(TurnUnit source, TurnUnit target, int turns)
+        {
+            double burn = source.setup.strength * 2 / 3;
+            target.burnDamage = target.Has(TurnStatus.Burn) ? Math.Max(target.burnDamage, burn) : burn;
+            Apply(source, target, TurnStatus.Burn, turns);
+        }
+
+        /// <summary>False when the target dodged.</summary>
+        private bool Strike(TurnPlan plan, TurnUnit target, double value, bool stoneTarget)
         {
             TurnUnit actor = plan.actor;
             HeroPassive? passive = actor.passive, defense = target.passive;
@@ -441,7 +607,7 @@ namespace MythicChronicles
             if ((defense == HeroPassive.Evasion || defense == HeroPassive.Trickster) && random() < .14)
             {
                 Log(TurnEventKind.Dodge, actor.slot, target, 0);
-                return;
+                return false;
             }
 
             // Keep this order: rounding depends on it, and parity compares exact numbers.
@@ -470,16 +636,13 @@ namespace MythicChronicles
             value *= target.setup.damageTaken;
 
             int dealt = Damage(actor.slot, target, value, critical);
-            if (effect == AbilityEffect.LifeDrain) Heal(actor, actor, dealt * .52);
-            else if (passive == HeroPassive.Bloodthirst) Heal(actor, actor, dealt * .24 * bonus);
-            if (!target.Alive) return;
+            dealtTotal += dealt;
+            if (effect == AbilityEffect.LifeDrain) Heal(actor.slot, actor, dealt * .52);
+            else if (passive == HeroPassive.Bloodthirst) Heal(actor.slot, actor, dealt * .24 * bonus);
+            if (!target.Alive) return true;
 
             if (effect == AbilityEffect.BurningWave || (basic && passive == HeroPassive.SolarFlame))
-            {
-                double burn = actor.setup.strength * 2 / 3;
-                target.burnDamage = target.Has(TurnStatus.Burn) ? Math.Max(target.burnDamage, burn) : burn;
-                Apply(actor, target, TurnStatus.Burn, basic ? 1 : 2);
-            }
+                Burn(actor, target, basic ? 1 : 2);
             if (effect == AbilityEffect.StunStrike ||
                 (basic && passive == HeroPassive.Thunderlord && random() < .2))
                 Apply(actor, target, TurnStatus.Stun, 1);
@@ -509,6 +672,7 @@ namespace MythicChronicles
                     default: Apply(actor, target, TurnStatus.Curse, curseTurns); break;
                 }
             }
+            return true;
         }
 
         private static double EffectScale(AbilityEffect? effect, bool ultimate, TurnUnit target)
@@ -534,7 +698,7 @@ namespace MythicChronicles
                 u.acted = false;
                 if (RoundNumber == 1 && u.passive == HeroPassive.Diplomat)
                     foreach (TurnUnit ally in Living(u.team)) Energize(u, ally, 18 * u.setup.passiveScale);
-                if (u.passive == HeroPassive.Rebirth) Heal(u, u, u.Percent(6 * u.setup.passiveScale));
+                if (u.passive == HeroPassive.Rebirth) Heal(u.slot, u, u.Percent(6 * u.setup.passiveScale));
                 if (u.passive == HeroPassive.Equilibrium && RoundNumber % 2 == 0)
                 {
                     TurnUnit weakest = Lowest(Living(u.team));
@@ -573,14 +737,14 @@ namespace MythicChronicles
             return Math.Max(0, before - target.hp);
         }
 
-        private void Heal(TurnUnit source, TurnUnit target, double value)
+        private void Heal(int source, TurnUnit target, double value)
         {
             if (!target.Alive) return;
             int before = target.hp;
             TurnUnit dawn = Holder(target.team, HeroPassive.Dawnborn, HeroPassive.Dawnborn);
             target.hp = Math.Min(target.maxHp, before +
                 Round(value * (dawn != null ? 1 + .15 * dawn.setup.passiveScale : 1)));
-            if (target.hp != before) Log(TurnEventKind.Heal, source.slot, target, target.hp - before);
+            if (target.hp != before) Log(TurnEventKind.Heal, source, target, target.hp - before);
         }
 
         private void Shield(TurnUnit source, TurnUnit target, double value)

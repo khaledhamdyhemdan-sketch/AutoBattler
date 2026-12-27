@@ -64,6 +64,8 @@ namespace MythicChronicles.Editor
             var trace = new StringBuilder();
             var events = new List<TurnEvent>();
             var actedThisRound = new HashSet<int>();
+            // An ultimate that defeats someone can earn one of these heroes another action.
+            int encore = -1;
             var shown = new int[ChroniclesTurnEngine.UnitCount, 3];
             foreach (TurnUnit u in engine.Units)
             {
@@ -79,7 +81,8 @@ namespace MythicChronicles.Editor
                     round = engine.RoundNumber;
                     actedThisRound.Clear();
                 }
-                Verify(actedThisRound.Add(plan.actor.slot), "A hero acted twice in one round.");
+                Verify(actedThisRound.Add(plan.actor.slot) || plan.actor.slot == encore, "A hero acted twice in one round.");
+                encore = plan.actor.Alive && !plan.actor.acted ? plan.actor.slot : -1;
                 // The battle screen only sees events, so replaying them must give the true state.
                 foreach (TurnEvent e in events)
                 {

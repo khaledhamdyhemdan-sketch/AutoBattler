@@ -29,6 +29,14 @@ internal static class Program
     private static void Cast(ChroniclesTurnEngine engine, int slot, TurnActionKind kind)
     {
         foreach (TurnUnit u in engine.Units) { u.hp = 50 + u.slot; u.energy = 50; }
+        engine.Units[(slot + 1) % 12].hp = 0;
+        foreach (TurnUnit u in engine.Units)
+            if (u.slot % 2 == 1 && u.Alive)
+            {
+                u.shield = 10;
+                engine.Grant(u, TurnStatus.Rally, 2);
+                engine.Grant(u, TurnStatus.Curse, 2);
+            }
         TurnPlan plan = engine.Plan(engine.Units[slot], kind);
         engine.Resolve(plan);
         Print(engine, plan);

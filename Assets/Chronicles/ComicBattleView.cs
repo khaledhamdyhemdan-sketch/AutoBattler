@@ -33,6 +33,8 @@ namespace MythicChronicles
         public AbilityEffect? effect;
         public string name = "";
         public readonly List<int> targets = new List<int>();
+        /// <summary>Others the blow spreads to from the first target.</summary>
+        public readonly List<int> echoes = new List<int>();
         /// <summary>Seconds: since the turn began, when the blow lands, when the turn ends.</summary>
         public float time, impact = .5f, duration = 1f;
         public Texture splash;
@@ -61,6 +63,8 @@ namespace MythicChronicles
     {
         /// <summary>Design width. The height follows the phone's shape.</summary>
         public const float Width = 911f;
+        /// <summary>Seconds after the blow before it reaches an echo.</summary>
+        public const float EchoDelay = .2f;
         private const float Field = 778f, Rail = Width - Field;
         private static readonly Color Gold = new Color(1f, .83f, .47f), Ice = new Color(.38f, .93f, 1f),
             Red = new Color(1f, .29f, .36f), Night = new Color(.016f, .035f, .106f), Ink = new Color(.03f, .03f, .09f);
@@ -198,7 +202,7 @@ namespace MythicChronicles
             for (int pass = 0; pass < 2; pass++)
                 for (int slot = 0; slot < cards.Length; slot++)
                     if ((slot == cast.actor) == (pass == 1))
-                        Card(g, slot, slot == cast.actor || distinct.Contains(slot) ? 0f : hush * (cast.Ultimate ? .55f : .35f));
+                        Card(g, slot, slot == cast.actor || distinct.Contains(slot) || cast.echoes.Contains(slot) ? 0f : hush * (cast.Ultimate ? .55f : .35f));
             if (acting) Effects(g);
             foreach (ComicPopup p in popups) Popup(g, p);
             if (acting && cast.kind != TurnActionKind.Basic && !(cast.Ultimate && opening > .3f)) SkillName(g);
@@ -364,7 +368,7 @@ namespace MythicChronicles
             switch (tag)
             {
                 case "BURN": return new Color(1f, .55f, .25f);
-                case "FAST": case "RALLY": case "TAUNT": return new Color(.55f, 1f, .62f);
+                case "FAST": case "RALLY": case "TAUNT": case "THORNS": case "REGEN": return new Color(.55f, 1f, .62f);
                 case "SLOW": return new Color(.6f, .82f, 1f);
                 default: return new Color(.86f, .66f, 1f);
             }
@@ -399,6 +403,15 @@ namespace MythicChronicles
                     ComicEffects.Impact(g, style, path, cast.effect, ultimate, to, Radius(slot), after, time, slot * 7 + k * 3);
                 }
             }
+            if (distinct.Count > 0)
+                foreach (int slot in cast.echoes)
+                {
+                    Vector2 near = Centre(distinct[0]), far = Centre(slot);
+                    float after = cast.time - cast.impact - EchoDelay, v = after / EchoDelay + 1f;
+                    float alpha = Mathf.Clamp01(v * 5f) * (1f - ComicEffects.Smooth(after / .22f));
+                    if (v > 0f) ComicEffects.Cross(g, style, path, false, near, far, v, alpha, time, slot);
+                    ComicEffects.Impact(g, style, path, cast.effect, false, far, Radius(slot) * .85f, after, time, slot * 7);
+                }
             if (ultimate)
             {
                 // A white-hot frame as the blow lands.

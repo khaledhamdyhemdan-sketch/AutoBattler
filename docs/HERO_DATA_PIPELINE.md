@@ -10,6 +10,10 @@ Each hero entry holds its identity (`id`, `name`, `origin`, `role`, `rarity`,
 `element`), `story`, `alternateSkinName`, the full battle `kit`, and the
 procedural `fallbackPortrait` used until production art exists.
 
+In the kit, `skillTwist` and `ultimateTwist` (with a `…TwistValue`) name the extra
+rule from `HeroTwist` that sets the hero apart. Its sentence is added to the
+description in the game, and two heroes may not share the same effect and rule.
+
 ## Editing heroes
 
 1. Edit `shared/heroes/hero-roster.json` (add, rebalance or rewrite heroes).
