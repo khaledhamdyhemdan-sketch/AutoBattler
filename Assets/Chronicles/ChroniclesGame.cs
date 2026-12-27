@@ -2464,6 +2464,8 @@ namespace MythicChronicles
             {
                 float ew = 330f, eh = ew * resultEmblem.height /
                     (float)resultEmblem.width;
+                // Tall art shrinks to stay above the stage name.
+                if (eh > 268f) { ew *= 268f / eh; eh = 268f; }
                 Rect er = new Rect((540f - ew) / 2f, 118, ew, eh);
                 if (lastVictory)
                 {
@@ -2475,15 +2477,8 @@ namespace MythicChronicles
                 }
                 else
                 {
-                    // Defeat mood: crimson wash and a dark floor under the panel.
-                    Color washKeep = GUI.color;
-                    GUI.color = new Color(.45f, .05f, .08f, .20f);
-                    GUI.DrawTexture(new Rect(0f, 0f, 540f, 960f),
-                        Texture2D.whiteTexture);
-                    GUI.color = new Color(0f, 0f, 0f, .30f);
-                    GUI.DrawTexture(new Rect(0f, 780f, 540f, 180f),
-                        Texture2D.whiteTexture);
-                    GUI.color = washKeep;
+                    // Defeat mood: a crimson wash over the whole screen.
+                    GUI.Flood(new Color(.45f, .05f, .08f, .20f));
                 }
                 GUI.DrawTexture(er, resultEmblem, ScaleMode.ScaleToFit);
                 GUIStyle vt = new GUIStyle(heading) {
